@@ -27,6 +27,7 @@ struct SolarOrbitCanvas: View {
   let time: TimeInterval
   let center: CGPoint
   let planetDepth: SolarOrbitDepth
+  var focus: String? = nil
 
   var body: some View {
     Canvas(
@@ -41,36 +42,18 @@ struct SolarOrbitCanvas: View {
         drawBelts(context: context, size: size)
       }
       drawPlanets(context: context, size: size, depth: planetDepth)
+      if planetDepth == .inFrontOfSun {
+        drawLabels(context: context, size: size)
+        if let planet = SolarPlanet.all.first(where: { $0.name == focus }) {
+          drawDetail(context: context, planet: planet, size: size)
+        }
+      }
     }
   }
 
   private func drawNebula(context: GraphicsContext, size: CGSize) {
-    var glow = context
-    glow.addFilter(.blur(radius: 46))
-
-    let unit = min(size.width, size.height)
-    var galacticBand = Path()
-    galacticBand.move(to: CGPoint(x: -unit * 0.14, y: size.height * 0.82))
-    galacticBand.addCurve(
-      to: CGPoint(x: size.width + unit * 0.16, y: size.height * 0.18),
-      control1: CGPoint(x: size.width * 0.22, y: size.height * 0.56),
-      control2: CGPoint(x: size.width * 0.72, y: size.height * 0.42)
-    )
-    glow.stroke(
-      galacticBand,
-      with: .linearGradient(
-        Gradient(colors: [
-          Color.blue.opacity(0),
-          Color(red: 0.24, green: 0.34, blue: 0.68).opacity(0.08),
-          Color.indigo.opacity(0.055),
-          Color.blue.opacity(0),
-        ]),
-        startPoint: CGPoint(x: 0, y: size.height),
-        endPoint: CGPoint(x: size.width, y: 0)
-      ),
-      style: StrokeStyle(lineWidth: unit * 0.16, lineCap: .round)
-    )
-
+    // The painted star field supplies the galactic band. The moving
+    // nebulas use their own soft falloff without an off-screen blur pass.
     for index in 0..<3 {
       let seed = Double(index + 1)
       let drift = CGPoint(
@@ -82,20 +65,22 @@ struct SolarOrbitCanvas: View {
         y: size.height * (index.isMultiple(of: 2) ? 0.68 : 0.3) + drift.y
       )
       let radius = min(size.width, size.height) * (0.18 + CGFloat(index) * 0.025)
-      glow.fill(
-        Path(
-          ellipseIn: CGRect(
-            x: cloudCenter.x - radius,
-            y: cloudCenter.y - radius * 0.48,
-            width: radius * 2,
-            height: radius * 0.96
-          )
-        ),
-        with: .color(
-          (index == 1 ? Color.indigo : Color.blue).opacity(index == 1 ? 0.08 : 0.055)
-        )
-      )
+      var cloud = context
+      cloud.translateBy(x: cloudCenter.x, y: cloudCenter.y)
+      cloud.scaleBy(x: 1, y: 0.53)
+      softLight(
+        context: cloud, center: .zero, radius: radius * 1.48,
+        color: (index == 1 ? Color.indigo : Color.blue).opacity(index == 1 ? 0.12 : 0.085))
     }
+  }
+
+  private func softLight(context: GraphicsContext, center: CGPoint, radius: CGFloat, color: Color) {
+    context.fill(
+      Path(
+        ellipseIn: CGRect(
+          x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)),
+      with: .radialGradient(
+        Gradient(colors: [color, .clear]), center: center, startRadius: 0, endRadius: radius))
   }
 
   private func drawStars(context: GraphicsContext, size: CGSize) {
@@ -139,19 +124,8 @@ struct SolarOrbitCanvas: View {
       let alpha = 0.2 + wave * 0.38 + flare * 0.3
       let color = starColor(index: index)
 
-      var halo = context
-      halo.addFilter(.blur(radius: 2.2 + radius))
-      halo.fill(
-        Path(
-          ellipseIn: CGRect(
-            x: point.x - radius * 2.2,
-            y: point.y - radius * 2.2,
-            width: radius * 4.4,
-            height: radius * 4.4
-          )
-        ),
-        with: .color(color.opacity(alpha * 0.2))
-      )
+      softLight(
+        context: context, center: point, radius: radius * 6, color: color.opacity(alpha * 0.16))
       context.fill(
         Path(
           ellipseIn: CGRect(
@@ -179,20 +153,9 @@ struct SolarOrbitCanvas: View {
       let ray = 2.8 + coreRadius * 2.6 + pulse * 4.5
       let color = starColor(index: index + 3)
 
-      var bloom = context
-      bloom.addFilter(.blur(radius: 4 + pulse * 3))
-      bloom.fill(
-        Path(
-          ellipseIn: CGRect(
-            x: point.x - ray * 0.7,
-            y: point.y - ray * 0.7,
-            width: ray * 1.4,
-            height: ray * 1.4
-          )
-        ),
-        with: .color(color.opacity(0.1 + pulse * 0.18))
-      )
-
+      softLight(
+        context: context, center: point, radius: ray * 1.3,
+        color: color.opacity(0.085 + pulse * 0.14))
       var rays = Path()
       rays.move(to: CGPoint(x: point.x - ray, y: point.y))
       rays.addLine(to: CGPoint(x: point.x + ray, y: point.y))
@@ -329,19 +292,31 @@ struct SolarOrbitCanvas: View {
     let unit = min(size.width, size.height)
 
     for planet in SolarPlanet.all {
-      var orbit = Path()
-      for step in 0...120 {
-        let point = orbitPoint(
-          radius: unit * planet.orbit,
-          angle: Double(step) / 120 * 2 * .pi
-        )
-        if step == 0 { orbit.move(to: point) } else { orbit.addLine(to: point) }
-      }
+      let axis = unit * planet.orbit
+      let transform = CGAffineTransform(translationX: center.x, y: center.y).rotated(by: -0.11)
+      let orbit = Path(
+        ellipseIn: CGRect(x: -axis, y: -axis * 0.43, width: 2 * axis, height: 0.86 * axis)
+      ).applying(transform)
       context.stroke(
         orbit,
         with: .color(Color(red: 0.55, green: 0.7, blue: 0.95).opacity(0.13)),
         style: StrokeStyle(lineWidth: 0.7, dash: [1.5, 5])
       )
+
+      let angle = time * planet.speed + planet.phase
+      let tail = angle - 0.74
+      let radius = unit * planet.orbit
+      let start = orbitPoint(radius: radius, angle: tail)
+      var trail = Path()
+      trail.move(to: start)
+      for step in 1...20 {
+        trail.addLine(to: orbitPoint(radius: radius, angle: tail + 0.74 * Double(step) / 20))
+      }
+      context.stroke(
+        trail,
+        with: .linearGradient(
+          Gradient(colors: [.clear, planet.highlight.opacity(0.46)]),
+          startPoint: start, endPoint: orbitPoint(radius: radius, angle: angle)), lineWidth: 0.85)
     }
   }
 
@@ -355,6 +330,29 @@ struct SolarOrbitCanvas: View {
       var point = orbitPoint(radius: radius, angle: angle)
       point.y += (detailHash(seed * 4.2) - 0.5) * unit * 0.012
       let diameter = 0.45 + detailHash(seed * 3.7) * 1.15
+      if index.isMultiple(of: 9) {
+        let rock = diameter * 1.65
+        var outline = Path()
+        for vertex in 0..<7 {
+          let angle = Double(vertex) * 2 * .pi / 7 + time * 0.29
+          let distance = rock * (0.55 + 0.45 * detailHash(seed + Double(vertex)))
+          let p = CGPoint(
+            x: point.x + cos(angle) * distance,
+            y: point.y + sin(angle) * distance * 0.74)
+          vertex == 0 ? outline.move(to: p) : outline.addLine(to: p)
+        }
+        outline.closeSubpath()
+        let distance = max(1, hypot(center.x - point.x, center.y - point.y))
+        let dx = (center.x - point.x) * rock / distance
+        let dy = (center.y - point.y) * rock / distance
+        context.fill(
+          outline,
+          with: .linearGradient(
+            Gradient(colors: [.white.opacity(0.85), .brown.opacity(0.68), .black]),
+            startPoint: CGPoint(x: point.x + dx, y: point.y + dy),
+            endPoint: CGPoint(x: point.x - dx, y: point.y - dy)))
+        continue
+      }
       context.fill(
         Path(
           ellipseIn: CGRect(
@@ -404,82 +402,163 @@ struct SolarOrbitCanvas: View {
       guard SolarOrbitDepth(angle: angle) == depth else { return nil }
       return (planet, orbitPoint(radius: unit * planet.orbit, angle: angle))
     }
-    .sorted { $0.point.y < $1.point.y }
+    .sorted { lhs, rhs in
+      lhs.planet.depth(at: time) < rhs.planet.depth(at: time)
+    }
 
     for (planet, point) in placements {
-      let radius = max(4, unit * planet.radius * 1.35)
-      let planetRect = CGRect(
-        x: point.x - radius,
-        y: point.y - radius,
-        width: radius * 2,
-        height: radius * 2
-      )
+      drawPlanet(
+        context: context, planet: planet, point: point, radius: planet.displayRadius(unit: unit))
+    }
+  }
 
-      drawSatelliteOrbits(context: context, planet: planet, point: point, radius: radius)
-      drawSatellites(
-        context: context,
-        planet: planet,
-        point: point,
-        radius: radius,
-        depth: .behindPlanet
-      )
-      drawAtmosphere(context: context, planet: planet, rect: planetRect)
-      drawRings(context: context, planet: planet, point: point, radius: radius, front: false)
-
-      context.fill(
-        Path(ellipseIn: planetRect),
-        with: .radialGradient(
-          Gradient(colors: [planet.highlight, planet.color, planet.shadow]),
-          center: CGPoint(x: point.x - radius * 0.35, y: point.y - radius * 0.35),
-          startRadius: 0,
-          endRadius: radius * 1.6
-        )
-      )
-
-      var surface = context
-      surface.clip(to: Path(ellipseIn: planetRect))
-      let sunDistance = max(1, hypot(center.x - point.x, center.y - point.y))
-      let towardSun = CGPoint(
-        x: (center.x - point.x) / sunDistance, y: (center.y - point.y) / sunDistance
-      )
-      let orbitAngle = time * planet.speed + planet.phase
-      if let image = SolarPlanetTextureRenderer.image(
-        name: planet.name,
-        spin: time * planet.spinSpeed * 0.18 + planet.phase,
-        light: SIMD3(Double(towardSun.x), Double(towardSun.y), -sin(orbitAngle) * 0.7)
-      ) {
-        surface.draw(Image(decorative: image, scale: 1), in: planetRect)
-      } else {
-        drawSurfaceDetails(
-          context: &surface, planet: planet, rect: planetRect,
-          spin: time * planet.spinSpeed + planet.phase
-        )
+  func planet(at pointer: CGPoint, size: CGSize) -> String? {
+    let unit = min(size.width, size.height)
+    guard hypot(pointer.x - center.x, pointer.y - center.y) > unit * 0.071 else { return nil }
+    var closest = Double.infinity
+    var result: String?
+    for planet in SolarPlanet.all {
+      let point = orbitPoint(radius: unit * planet.orbit, angle: time * planet.speed + planet.phase)
+      let distance = hypot(pointer.x - point.x, pointer.y - point.y)
+      let radius = planet.displayRadius(unit: unit)
+      if distance < max(19, radius + 7), distance < closest {
+        closest = distance
+        result = planet.name
       }
-      context.stroke(
-        Path(ellipseIn: planetRect.insetBy(dx: 0.4, dy: 0.4)),
-        with: .linearGradient(
-          Gradient(colors: [.white.opacity(0.18), .clear, .clear]),
-          startPoint: CGPoint(x: point.x + towardSun.x * radius, y: point.y + towardSun.y * radius),
-          endPoint: CGPoint(x: point.x - towardSun.x * radius, y: point.y - towardSun.y * radius)
-        ),
-        lineWidth: max(0.35, radius * 0.02)
-      )
+    }
+    return result
+  }
 
-      drawRings(context: context, planet: planet, point: point, radius: radius, front: true)
-      drawSatellites(
-        context: context,
-        planet: planet,
-        point: point,
-        radius: radius,
-        depth: .inFrontOfPlanet
-      )
+  /// Magnify the complete system about its true orbital position so both
+  /// views share the same lighting, cached texture, rings and satellite phase.
+  private func drawDetail(context: GraphicsContext, planet: SolarPlanet, size: CGSize) {
+    let unit = min(size.width, size.height)
+    let point = orbitPoint(radius: unit * planet.orbit, angle: time * planet.speed + planet.phase)
+    let radius = planet.displayRadius(unit: unit)
+    let zoomRadius = min(96, unit * (planet.ring == nil ? 0.105 : 0.084))
+    let anchor = CGPoint(x: size.width * 0.235, y: size.height * 0.255)
+    var lens = context
+    lens.translateBy(x: anchor.x, y: anchor.y)
+    let r = zoomRadius * 2.45
+    lens.fill(
+      Path(ellipseIn: CGRect(x: -r, y: -r, width: r * 2, height: r * 2)),
+      with: .radialGradient(
+        Gradient(colors: [planet.shadow, .black.opacity(0.84), .clear]),
+        center: .zero, startRadius: zoomRadius * 0.75, endRadius: r))
+    let label = lens.resolve(
+      Text(planet.label).font(.system(size: 13, weight: .medium, design: .rounded))
+        .tracking(2.5).foregroundStyle(.white))
+    lens.draw(label, at: CGPoint(x: 0, y: zoomRadius * (planet.ring == .uranus ? 2 : 1.26) + 7))
+    lens.scaleBy(x: zoomRadius / radius, y: zoomRadius / radius)
+    lens.translateBy(x: -point.x, y: -point.y)
+    drawPlanet(context: lens, planet: planet, point: point, radius: radius)
+  }
 
+  private func drawPlanet(
+    context: GraphicsContext, planet: SolarPlanet, point: CGPoint, radius: CGFloat
+  ) {
+    let planetRect = CGRect(
+      x: point.x - radius,
+      y: point.y - radius,
+      width: radius * 2,
+      height: radius * 2
+    )
+
+    drawSatelliteOrbits(context: context, planet: planet, point: point, radius: radius)
+    drawSatellites(
+      context: context,
+      planet: planet,
+      point: point,
+      radius: radius,
+      depth: .behindPlanet
+    )
+    drawAtmosphere(context: context, planet: planet, rect: planetRect)
+    drawRings(context: context, planet: planet, point: point, radius: radius, front: false)
+
+    context.fill(
+      Path(ellipseIn: planetRect),
+      with: .radialGradient(
+        Gradient(colors: [planet.highlight, planet.color, planet.shadow]),
+        center: CGPoint(x: point.x - radius * 0.35, y: point.y - radius * 0.35),
+        startRadius: 0,
+        endRadius: radius * 1.6
+      )
+    )
+
+    var surface = context
+    surface.clip(to: Path(ellipseIn: planetRect))
+    let sunDistance = max(1, hypot(center.x - point.x, center.y - point.y))
+    let towardSun = CGPoint(
+      x: (center.x - point.x) / sunDistance, y: (center.y - point.y) / sunDistance
+    )
+    let orbitAngle = time * planet.speed + planet.phase
+    if let image = SolarPlanetTextureRenderer.image(
+      name: planet.name,
+      spin: time * planet.spinSpeed * 0.18 + planet.phase,
+      light: SIMD3(Double(towardSun.x), Double(towardSun.y), -sin(orbitAngle) * 0.7),
+      cloudDrift: time * 0.003, diameter: planet.name == focus ? 192 : radius * 2
+    ) {
+      surface.draw(Image(decorative: image, scale: 1), in: planetRect)
+    } else {
+      drawSurfaceDetails(
+        context: &surface, planet: planet, rect: planetRect,
+        spin: time * planet.spinSpeed + planet.phase
+      )
+    }
+    context.stroke(
+      Path(ellipseIn: planetRect.insetBy(dx: 0.4, dy: 0.4)),
+      with: .linearGradient(
+        Gradient(colors: [.white.opacity(0.18), .clear, .clear]),
+        startPoint: CGPoint(x: point.x + towardSun.x * radius, y: point.y + towardSun.y * radius),
+        endPoint: CGPoint(x: point.x - towardSun.x * radius, y: point.y - towardSun.y * radius)
+      ),
+      lineWidth: max(0.35, radius * 0.02)
+    )
+
+    drawRings(context: context, planet: planet, point: point, radius: radius, front: true)
+    drawSatellites(
+      context: context,
+      planet: planet,
+      point: point,
+      radius: radius,
+      depth: .inFrontOfPlanet
+    )
+  }
+
+  /// Keep labels off the sun, other planets and one another during conjunctions.
+  private func drawLabels(context: GraphicsContext, size: CGSize) {
+    let unit = min(size.width, size.height)
+    let bounds = CGRect(origin: .zero, size: size)
+    let discs = SolarPlanet.all.map { planet in
+      let point = orbitPoint(radius: unit * planet.orbit, angle: time * planet.speed + planet.phase)
+      let r = planet.displayRadius(unit: unit)
+      return CGRect(x: point.x - r, y: point.y - r, width: 2 * r, height: 2 * r)
+    }
+    let sun = unit * 0.085
+    var occupied =
+      discs + [CGRect(x: center.x - sun, y: center.y - sun, width: 2 * sun, height: 2 * sun)]
+    for (planet, disc) in zip(SolarPlanet.all, discs) {
       let label = context.resolve(
-        Text(planet.name.uppercased())
-          .font(.system(size: 7.5, weight: .semibold, design: .monospaced))
-          .foregroundStyle(Color.white.opacity(0.56))
-      )
-      context.draw(label, at: CGPoint(x: point.x, y: point.y + radius + 11))
+        Text(planet.label)
+          .font(
+            .system(size: min(12, max(9, unit * 0.011)), weight: .semibold, design: .monospaced)
+          )
+          .foregroundStyle(Color.white.opacity(0.76)))
+      let extent = label.measure(in: size)
+      let clearance = disc.height * (planet.ring == .uranus ? 0.98 : 0.6) + 11
+      for side: CGFloat in [1, -1] {
+        let point = CGPoint(x: disc.midX, y: disc.midY + clearance * side)
+        let box = CGRect(
+          x: point.x - extent.width / 2, y: point.y - extent.height / 2,
+          width: extent.width, height: extent.height
+        ).insetBy(dx: -3, dy: -2)
+        guard bounds.contains(box), !occupied.contains(where: { $0.intersects(box) }) else {
+          continue
+        }
+        context.draw(label, at: point)
+        occupied.append(box)
+        break
+      }
     }
   }
 
@@ -491,13 +570,12 @@ struct SolarOrbitCanvas: View {
     guard let atmosphere = planet.atmosphere else { return }
 
     let radius = rect.width * 0.5
-    var halo = context
-    halo.addFilter(.blur(radius: max(0.8, radius * 0.13)))
-    halo.stroke(
-      Path(ellipseIn: rect.insetBy(dx: -radius * 0.13, dy: -radius * 0.13)),
-      with: .color(atmosphere.opacity(0.22)),
-      lineWidth: max(0.6, radius * 0.07)
-    )
+    let extent = radius * 1.4
+    context.fill(
+      Path(ellipseIn: rect.insetBy(dx: -0.4 * radius, dy: -0.4 * radius)),
+      with: .radialGradient(
+        Gradient(colors: [atmosphere.opacity(0.17), .clear]),
+        center: CGPoint(x: rect.midX, y: rect.midY), startRadius: radius, endRadius: extent))
     context.stroke(
       Path(ellipseIn: rect.insetBy(dx: -0.7, dy: -0.7)),
       with: .color(atmosphere.opacity(0.28)),
@@ -905,7 +983,7 @@ struct SolarOrbitCanvas: View {
     guard let ring = planet.ring else { return }
 
     let layerCount = ring == .saturn ? 48 : 7
-    let rotation = ring == .saturn ? -0.25 : 1.12
+    let rotation = PlanetAppearance(rawValue: planet.name)?.tilt ?? 0
     let baseOpacity = ring == .saturn ? 0.66 : 0.28
     for index in 0..<layerCount {
       let fraction = CGFloat(index) / CGFloat(max(1, layerCount - 1))
@@ -1133,18 +1211,11 @@ struct SolarOrbitCanvas: View {
     endAngle: Double
   ) -> Path {
     var path = Path()
-    let steps = 80
-    for step in 0...steps {
-      let progress = Double(step) / Double(steps)
-      let angle = startAngle + (endAngle - startAngle) * progress
-      let flatX = cos(angle) * horizontalRadius
-      let flatY = sin(angle) * verticalRadius
-      let point = CGPoint(
-        x: center.x + flatX * cos(rotation) - flatY * sin(rotation),
-        y: center.y + flatX * sin(rotation) + flatY * cos(rotation)
-      )
-      if step == 0 { path.move(to: point) } else { path.addLine(to: point) }
-    }
+    let transform = CGAffineTransform(translationX: center.x, y: center.y)
+      .rotated(by: rotation).scaledBy(x: horizontalRadius, y: verticalRadius)
+    path.addArc(
+      center: .zero, radius: 1, startAngle: .radians(startAngle),
+      endAngle: .radians(endAngle), clockwise: false, transform: transform)
     return path
   }
 
@@ -1154,7 +1225,7 @@ struct SolarOrbitCanvas: View {
 
   private func orbitPoint(radius: CGFloat, angle: Double) -> CGPoint {
     let x = cos(angle) * radius
-    let y = sin(angle) * radius * 0.36
+    let y = sin(angle) * radius * 0.43
     let tilt = -0.11
     return CGPoint(
       x: center.x + x * cos(tilt) - y * sin(tilt),
@@ -1190,6 +1261,20 @@ private struct SolarPlanet {
   let spinSpeed: Double
   let atmosphere: Color?
   let ring: SolarRingStyle?
+
+  func depth(at time: TimeInterval) -> Double {
+    sin(time * speed + phase) * orbit
+  }
+
+  func displayRadius(unit: CGFloat) -> CGFloat {
+    max(6, unit * (radius * 1.62 + 0.0055))
+  }
+
+  var label: String { Self.labels[name] ?? name }
+  private static let labels = Dictionary(
+    uniqueKeysWithValues: all.map {
+      ($0.name, L10n.text("Planet." + $0.name))
+    })
 
   static let all = [
     SolarPlanet(

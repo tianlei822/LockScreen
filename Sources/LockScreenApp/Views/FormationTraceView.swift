@@ -14,8 +14,9 @@ struct FormationTraceView: View {
     let style = trajectory.visualStyle
 
     GeometryReader { proxy in
-      let canvasWidth = min(620, proxy.size.width * 0.62)
-      let canvasHeight = min(440, proxy.size.height * 0.62)
+      let circleSide = min(proxy.size.width, proxy.size.height) * 0.66
+      let canvasWidth = trajectory == .circle ? circleSide : min(620, proxy.size.width * 0.62)
+      let canvasHeight = trajectory == .circle ? circleSide : min(440, proxy.size.height * 0.62)
       let meterWidth = min(390, max(260, proxy.size.width - 64))
 
       ZStack {
@@ -30,7 +31,7 @@ struct FormationTraceView: View {
         VStack(spacing: 14) {
           Spacer()
 
-          VStack(spacing: 14) {
+          VStack(spacing: trajectory == .circle ? 8 : 14) {
             energyMeter(width: meterWidth)
 
             HStack(spacing: 6) {
@@ -82,7 +83,8 @@ struct FormationTraceView: View {
               .help(L10n.text("Keyboard alternative: press Return"))
             }
           }
-          .padding(14)
+          .padding(.horizontal, 14)
+          .padding(.vertical, trajectory == .circle ? 8 : 14)
           .background(
             ThemePalette.formation.backdrop.opacity(reduceTransparency ? 1 : 0.86),
             in: RoundedRectangle(cornerRadius: 10)
@@ -99,7 +101,7 @@ struct FormationTraceView: View {
             .easeInOut(duration: ritualMotionReduced ? 0.15 : 0.4), value: showsControls
           )
         }
-        .padding(.bottom, 4)
+        .padding(.bottom, trajectory == .circle ? 0 : 4)
       }
     }
   }
@@ -178,7 +180,7 @@ private struct FormationTraceCanvas: View {
   var body: some View {
     TimelineView(
       .animation(
-        minimumInterval: trajectory == .circle ? 1 / 18 : 1 / 20,
+        minimumInterval: 1 / 24,
         paused: RitualMotionPolicy.pausesVisualEffects(
           renderingPaused: ritualAnimationsPaused,
           reduceMotion: ritualMotionReduced
@@ -195,13 +197,15 @@ private struct FormationTraceCanvas: View {
         let displayedCharge = max(energy, trace.completion)
 
         ZStack {
-          chargingHalo(
-            charge: displayedCharge,
-            isChanneling: isDragging,
-            size: size,
-            time: time,
-            style: style
-          )
+          if trajectory != .circle || displayedCharge > 0 || isDragging {
+            chargingHalo(
+              charge: displayedCharge,
+              isChanneling: isDragging,
+              size: size,
+              time: time,
+              style: style
+            )
+          }
 
           trajectoryPath(template, in: size)
             .stroke(
@@ -212,20 +216,22 @@ private struct FormationTraceCanvas: View {
 
           trajectoryPath(template, in: size)
             .stroke(
-              style.primary.opacity(0.15 + breath * 0.1),
+              style.primary.opacity((trajectory == .circle ? 0.34 : 0.48) + breath * 0.2),
               style: StrokeStyle(
-                lineWidth: 0.9 + breath * 0.45,
+                lineWidth: (trajectory == .circle ? 0.9 : 1.2) + breath * 0.45,
                 lineCap: .round,
                 lineJoin: .round
               )
             )
             .shadow(color: style.primary.opacity(0.24), radius: 4)
 
-          trajectoryPath(template, in: size)
-            .stroke(
-              style.secondary.opacity(0.1 + breath * 0.09),
-              style: StrokeStyle(lineWidth: 0.6, lineCap: .round, dash: [2, 7, 12, 7])
-            )
+          if trajectory != .circle {
+            trajectoryPath(template, in: size)
+              .stroke(
+                style.secondary.opacity(0.1 + breath * 0.09),
+                style: StrokeStyle(lineWidth: 0.6, lineCap: .round, dash: [2, 7, 12, 7])
+              )
+          }
 
           trajectoryPath(template, in: size)
             .trim(from: 0, to: min(0.98, CGFloat(displayedCharge)))
@@ -524,14 +530,6 @@ private struct FormationTraceCanvas: View {
   private func guideStyle(at time: TimeInterval) -> FormationVisualStyle {
     guard trajectory == .circle else { return trajectory.visualStyle }
 
-    let cycle = FivePhaseCycleState(time: time)
-    let activeElement =
-      cycle.opacity(for: cycle.next) > cycle.opacity(for: cycle.current)
-      ? cycle.next : cycle.current
-    return FormationVisualStyle(
-      primary: activeElement.color,
-      secondary: activeElement.color.opacity(0.82),
-      flare: activeElement.color
-    )
+    return FivePhaseCycleState(time: time).traceStyle
   }
 }

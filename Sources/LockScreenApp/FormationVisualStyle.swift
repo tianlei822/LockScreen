@@ -23,7 +23,7 @@ extension FormationTrajectory {
         symbol: "五",
         invocation: L10n.text("FIVE PHASES · GENERATION CYCLE"),
         visualStyle: FormationVisualStyle(
-          primary: Color(red: 0.42, green: 0.96, blue: 0.58),
+          primary: Color(red: 0.98, green: 0.82, blue: 0.54),
           secondary: Color(red: 1, green: 0.72, blue: 0.24),
           flare: Color(red: 1, green: 0.39, blue: 0.18)
         )
@@ -57,4 +57,25 @@ extension FormationTrajectory {
   var symbol: String { descriptor.symbol }
   var invocation: String { descriptor.invocation }
   var visualStyle: FormationVisualStyle { descriptor.visualStyle }
+}
+
+extension FivePhaseCycleState {
+  /// A common gilt edge ties the trace to the filigree. Interpolate its
+  /// reflected pigment with the exact same dissolve used for the portraits.
+  var traceStyle: FormationVisualStyle {
+    func pigment(_ phase: FivePhaseElement) -> SIMD3<Double> {
+      switch phase {
+      case .metal: SIMD3(0.63, 0.91, 0.79)
+      case .wood: SIMD3(0.77, 0.91, 0.42)
+      case .water: SIMD3(0.48, 0.81, 1)
+      case .fire: SIMD3(1, 0.42, 0.12)
+      case .earth: SIMD3(1, 0.72, 0.36)
+      }
+    }
+    let rgb = pigment(current) * opacity(for: current) + pigment(next) * opacity(for: next)
+    return FormationVisualStyle(
+      primary: Color(red: rgb.x, green: rgb.y, blue: rgb.z),
+      secondary: Color(red: 1, green: 0.82, blue: 0.48),
+      flare: Color(red: 1, green: 0.94, blue: 0.74))
+  }
 }

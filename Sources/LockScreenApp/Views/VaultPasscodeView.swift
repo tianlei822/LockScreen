@@ -15,7 +15,7 @@ struct VaultPasscodeView: View {
   @State private var isShowingPasscodeSettings = false
   @FocusState private var isFocused: Bool
 
-  private let amber = Color(red: 0.94, green: 0.61, blue: 0.18)
+  private let amber = ThemePalette.vault.accent
   private let rows = [
     ["1", "2", "3"],
     ["4", "5", "6"],
@@ -33,10 +33,10 @@ struct VaultPasscodeView: View {
             .font(.system(size: 17, weight: .medium))
           VStack(alignment: .leading, spacing: 2) {
             Text(L10n.text("CIPHER SAFE"))
-              .font(.system(size: 12, weight: .bold, design: .monospaced))
+              .font(.system(size: 12, weight: .semibold, design: .rounded))
               .tracking(2.4)
             Text(L10n.text("LOCAL RITUAL ACCESS"))
-              .font(.system(size: 9, weight: .medium, design: .monospaced))
+              .font(.system(size: 9, weight: .medium, design: .rounded))
               .tracking(0.8)
               .foregroundStyle(ThemePalette.vault.secondaryText)
           }
@@ -60,13 +60,13 @@ struct VaultPasscodeView: View {
 
         SecureField(L10n.text("Passcode"), text: $passcode)
           .textFieldStyle(.plain)
-          .font(.system(size: 24, weight: .medium, design: .monospaced))
+          .font(.system(size: 24, weight: .medium, design: .rounded))
           .multilineTextAlignment(.center)
           .padding(.horizontal, 14)
           .frame(height: 48)
-          .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 6))
+          .background(Color.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 14))
           .overlay {
-            RoundedRectangle(cornerRadius: 6)
+            RoundedRectangle(cornerRadius: 14)
               .stroke(
                 isRejected ? Color.red.opacity(0.85) : amber.opacity(isFocused ? 0.8 : 0.3),
                 lineWidth: 1
@@ -95,7 +95,7 @@ struct VaultPasscodeView: View {
         }
 
         Text(status)
-          .font(.system(size: 10, weight: .medium, design: .monospaced))
+          .font(.system(size: 10, weight: .medium, design: .rounded))
           .tracking(1.6)
           .foregroundStyle(isRejected ? Color(red: 1, green: 0.46, blue: 0.4) : amber)
           .frame(height: 13)
@@ -106,23 +106,18 @@ struct VaultPasscodeView: View {
       .background(
         LinearGradient(
           colors: [
-            Color(red: 0.16, green: 0.18, blue: 0.18), Color(red: 0.055, green: 0.065, blue: 0.07),
+            Color(red: 0.26, green: 0.32, blue: 0.31), ThemePalette.vault.backdrop,
           ],
           startPoint: .topLeading,
           endPoint: .bottomTrailing
         )
       )
+      .clipShape(RoundedRectangle(cornerRadius: 30))
       .overlay {
-        RoundedRectangle(cornerRadius: 8)
-          .stroke(Color.white.opacity(0.16), lineWidth: 1)
-          .padding(5)
+        RoundedRectangle(cornerRadius: 30)
+          .strokeBorder(amber.opacity(0.54), lineWidth: 1)
       }
-      .overlay {
-        RoundedRectangle(cornerRadius: 8)
-          .stroke(Color.black.opacity(0.9), lineWidth: 5)
-      }
-      .clipShape(RoundedRectangle(cornerRadius: 8))
-      .shadow(color: .black.opacity(0.9), radius: 24, y: 14)
+      .shadow(color: .black.opacity(0.38), radius: 26, y: 10)
       .offset(x: isShaking ? -5 : 0)
       .position(x: proxy.size.width / 2, y: proxy.size.height * 0.47)
       .task {
@@ -161,11 +156,13 @@ struct VaultPasscodeView: View {
           Text(key)
         }
       }
-      .font(.system(size: 17, weight: .medium, design: .monospaced))
+      .font(.system(size: 17, weight: .medium, design: .rounded))
       .frame(maxWidth: .infinity)
       .frame(height: height)
     }
-    .buttonStyle(RitualButtonStyle(palette: .vault, isEmphasized: key == "submit"))
+    .buttonStyle(
+      RitualButtonStyle(palette: .vault, isEmphasized: key == "submit", cornerRadius: 14)
+    )
     .accessibilityLabel(keypadAccessibilityLabel(key))
   }
 

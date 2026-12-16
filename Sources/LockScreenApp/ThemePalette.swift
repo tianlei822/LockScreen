@@ -51,13 +51,13 @@ struct ThemePalette {
   )
 
   static let vault = ThemePalette(
-    backdrop: Color(red: 0.025, green: 0.032, blue: 0.038),
+    backdrop: Color(red: 0.085, green: 0.142, blue: 0.146),
     haze: Color(red: 0.12, green: 0.16, blue: 0.18),
-    accent: Color(red: 0.92, green: 0.61, blue: 0.2),
+    accent: Color(red: 0.94, green: 0.8, blue: 0.58),
     accentSoft: Color(red: 0.42, green: 0.25, blue: 0.08),
     detail: Color(red: 0.68, green: 0.73, blue: 0.72),
     primaryText: Color(red: 0.94, green: 0.94, blue: 0.9),
-    secondaryText: Color(red: 0.58, green: 0.63, blue: 0.63)
+    secondaryText: Color(red: 0.8, green: 0.83, blue: 0.8)
   )
 }
 

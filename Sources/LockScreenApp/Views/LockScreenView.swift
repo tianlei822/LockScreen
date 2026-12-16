@@ -18,6 +18,14 @@ struct LockScreenView: View {
 
   private var flow: LockFlow { coordinator.flow }
 
+  private var showsFivePhases: Bool {
+    flow.theme == .formation && flow.formationTrajectory == .circle
+  }
+
+  private var headerInset: CGFloat {
+    isImmersive || showsFivePhases ? 24 : (flow.theme == .vault ? 32 : 48)
+  }
+
   init(
     initialTheme: DoorTheme = .solar,
     vaultPasscode: String = LockFlow.defaultVaultPasscode,
@@ -73,15 +81,15 @@ struct LockScreenView: View {
           )
           .id(coordinator.sessionID)
           .padding(.horizontal, max(24, proxy.size.width * 0.045))
-          .padding(.top, 24)
-          .padding(.bottom, 28)
+          .padding(.top, showsFivePhases ? 18 : 24)
+          .padding(.bottom, showsFivePhases ? 18 : 28)
           .opacity(flow.phase == .sealed ? 1 : 0)
           .allowsHitTesting(flow.phase == .sealed)
           .animation(.easeOut(duration: 0.35), value: flow.phase)
         }
 
         VStack(spacing: 0) {
-          header(palette: palette, availableWidth: proxy.size.width)
+          header(palette: palette, size: proxy.size)
 
           Spacer(minLength: 24)
 
@@ -105,7 +113,7 @@ struct LockScreenView: View {
           }
         }
         .padding(.horizontal, max(24, proxy.size.width * 0.045))
-        .padding(.top, isImmersive ? 24 : (flow.theme == .vault ? 32 : 48))
+        .padding(.top, headerInset)
         .padding(.bottom, 28)
         .opacity(flow.phase == .sealed ? 1 : 0)
         .allowsHitTesting(flow.phase == .sealed)
@@ -119,7 +127,7 @@ struct LockScreenView: View {
           themePicker(palette: palette)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .padding(.horizontal, max(24, proxy.size.width * 0.045))
-            .padding(.top, (isImmersive ? 24 : (flow.theme == .vault ? 32 : 48)) + 52)
+            .padding(.top, headerInset + 52)
         }
       }
       .focusable(flow.theme != .vault)
@@ -177,10 +185,14 @@ struct LockScreenView: View {
     }
   }
 
-  private func header(palette: ThemePalette, availableWidth: CGFloat) -> some View {
-    let responsiveClockSize = min(76, max(52, availableWidth * 0.062))
-    let clockSize = flow.theme == .vault ? min(54, responsiveClockSize) : responsiveClockSize
+  private func header(palette: ThemePalette, size: CGSize) -> some View {
+    let responsiveClockSize = min(76, max(52, size.width * 0.062))
+    let standardSize = flow.theme == .vault ? min(54, responsiveClockSize) : responsiveClockSize
+    let clockSize = showsFivePhases ? min(standardSize, max(34, size.height * 0.064)) : standardSize
 
+    let primary = showsFivePhases ? Color(red: 1, green: 0.94, blue: 0.81) : palette.primaryText
+    let secondary =
+      showsFivePhases ? FormationTrajectory.circle.visualStyle.primary : palette.secondaryText
     return ZStack(alignment: .top) {
       TimelineView(
         .animation(minimumInterval: 1, paused: ritualAnimationsPaused)
@@ -194,21 +206,25 @@ struct LockScreenView: View {
             .font(.system(size: 12, weight: .medium))
             .tracking(1.2)
             .foregroundStyle(
-              flow.theme == .landscape ? palette.backdrop.opacity(0.85) : palette.secondaryText
+              flow.theme == .landscape ? palette.backdrop.opacity(0.85) : secondary
             )
         }
-        .foregroundStyle(flow.theme == .landscape ? palette.backdrop : palette.primaryText)
+        .foregroundStyle(flow.theme == .landscape ? palette.backdrop : primary)
         .shadow(
           color: flow.theme == .landscape ? .clear : palette.backdrop.opacity(0.65),
           radius: 12, y: 2
         )
         .background {
           if flow.theme == .landscape {
-            Ellipse()
-              .fill(palette.primaryText.opacity(0.88))
-              .frame(width: 300, height: 144)
-              .blur(radius: 28)
-              .allowsHitTesting(false)
+            RadialGradient(
+              colors: [
+                palette.primaryText.opacity(0.94), palette.primaryText.opacity(0.6), .clear,
+              ],
+              center: .center, startRadius: 46, endRadius: 187
+            )
+            .frame(width: 380, height: 380)
+            .scaleEffect(x: 1, y: 0.54)
+            .allowsHitTesting(false)
           }
         }
         .accessibilityElement(children: .combine)
@@ -252,7 +268,8 @@ struct LockScreenView: View {
   }
 
   private var clockDesign: Font.Design {
-    switch flow.theme {
+    if showsFivePhases { return .serif }
+    return switch flow.theme {
     case .wood, .landscape: .serif
     case .vault: .monospaced
     case .solar, .formation: .default
@@ -291,7 +308,7 @@ struct LockScreenView: View {
       .frame(height: 44)
       .background(
         palette.backdrop.opacity(
-          reduceTransparency ? 0.96 : (isThemeSelectorHovered ? 0.4 : 0.26)
+          reduceTransparency ? 0.96 : (isThemeSelectorHovered ? 0.8 : 0.61)
         ),
         in: RoundedRectangle(cornerRadius: 8)
       )

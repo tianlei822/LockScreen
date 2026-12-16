@@ -86,3 +86,12 @@
 "Water" = "水";
 "Wood" = "木";
 "Wooden Door" = "木门";
+
+"Planet.Mercury" = "水星";
+"Planet.Venus" = "金星";
+"Planet.Earth" = "地球";
+"Planet.Mars" = "火星";
+"Planet.Jupiter" = "木星";
+"Planet.Saturn" = "土星";
+"Planet.Uranus" = "天王星";
+"Planet.Neptune" = "海王星";

@@ -5,7 +5,7 @@ struct VaultDoorArtwork: View {
   private let graphite = Color(red: 0.025, green: 0.031, blue: 0.036)
   private let steel = Color(red: 0.18, green: 0.21, blue: 0.22)
   private let warmSteel = Color(red: 0.32, green: 0.3, blue: 0.25)
-  private let amber = Color(red: 0.94, green: 0.61, blue: 0.18)
+  private let amber = ThemePalette.vault.accent
   @Environment(\.ritualAnimationsPaused) private var ritualAnimationsPaused
   @Environment(\.ritualMotionReduced) private var ritualMotionReduced
 
@@ -31,22 +31,55 @@ struct VaultDoorArtwork: View {
             endPoint: .bottomTrailing
           )
 
-          brushedMetal(size: size)
+          if let steelDoor = RitualArtwork.vaultSatin.image ?? RitualArtwork.vault.image {
+            Image(nsImage: steelDoor)
+              .resizable()
+              .interpolation(.high)
+              .scaledToFill()
+              .frame(width: size.width, height: size.height)
+              .clipped()
+              .overlay(Color.black.opacity(0.09))
 
-          Rectangle()
-            .fill(Color.black.opacity(0.64))
-            .frame(width: 5)
-
-          safeHousing(unit: unit, time: time)
-
-          structuralBolts(size: size)
-
-          Rectangle()
-            .stroke(Color.white.opacity(0.06), lineWidth: 1)
-            .padding(18)
+            // Follow the inner brass lip in the original 1672 × 941 painting.
+            let scale = max(size.width / 1672, size.height / 941)
+            dial(time: time, diameter: 790 * scale)
+              .offset(x: -9 * scale, y: -5 * scale)
+          } else {
+            brushedMetal(size: size)
+            safeHousing(unit: unit, time: time)
+            structuralBolts(size: size)
+          }
         }
       }
     }
+  }
+
+  private func dial(time: TimeInterval, diameter: CGFloat) -> some View {
+    ZStack {
+      Circle()
+        .stroke(
+          amber.opacity(0.28),
+          style: StrokeStyle(
+            lineWidth: 3, lineCap: .round, dash: [1, max(1, diameter * .pi / 120 - 1)]))
+      Circle()
+        .stroke(
+          amber.opacity(0.45),
+          style: StrokeStyle(
+            lineWidth: 7, lineCap: .round, dash: [2, max(1, diameter * .pi / 24 - 2)]))
+      Circle()
+        .trim(from: 0, to: 0.18)
+        .stroke(
+          AngularGradient(
+            colors: [.clear, amber.opacity(0.8), .clear], center: .center,
+            startAngle: .zero, endAngle: .degrees(65)), lineWidth: 2
+        )
+        .shadow(color: amber, radius: 5)
+        .padding(10)
+        .rotationEffect(.degrees(time * 8))
+    }
+    .frame(width: diameter, height: diameter)
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
   }
 
   private func safeHousing(unit: CGFloat, time: TimeInterval) -> some View {

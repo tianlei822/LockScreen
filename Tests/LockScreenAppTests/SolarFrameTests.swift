@@ -1,0 +1,85 @@
+import SwiftUI
+import XCTest
+
+@testable import LockScreenApp
+
+final class SolarFrameTests: XCTestCase {
+  @MainActor
+  func testSlowRotationsAndCloudsAdvanceAtDisplayCadence() throws {
+    for (name, speed) in [
+      ("Venus", -0.12), ("Mercury", 0.24), ("Earth", 0.32), ("Mars", 1.28), ("Jupiter", 2.1),
+      ("Saturn", 1.86), ("Uranus", -0.82), ("Neptune", 0.72), ("Earth", 0.0),
+    ] {
+      var last: CFData?
+      var advances = 0
+      for i in 0...12 {
+        let t = 815_000_000 + Double(i) / 60
+        let image = try XCTUnwrap(
+          SolarPlanetTextureRenderer.image(
+            name: name, spin: t * speed * 0.18, light: SIMD3(1, 0, 0.5), cloudDrift: t * 0.003))
+        let pixels = try XCTUnwrap(image.dataProvider?.data)
+        if let last, last != pixels { advances += 1 }
+        last = pixels
+      }
+      XCTAssertEqual(advances, 12, "\(name) spin \(speed)")
+    }
+  }
+
+  @MainActor
+  func testHoverLensCachesOnlyMatchingResolution() throws {
+    func render(_ diameter: CGFloat) throws -> CGImage {
+      try XCTUnwrap(
+        SolarPlanetTextureRenderer.image(
+          name: "Mars", spin: 1, light: SIMD3(0, 0, 1), diameter: diameter))
+    }
+    let orbit = try render(28)
+    let detail = try render(192)
+    XCTAssertGreaterThan(detail.width, orbit.width)
+    XCTAssertTrue(try render(192) === detail)
+    XCTAssertEqual(try render(28).width, orbit.width)
+  }
+
+  // Opt in explicitly. Results include SwiftUI offscreen compositing, not display refresh.
+  @MainActor
+  func testProfile() throws {
+    guard ProcessInfo.processInfo.environment["SOLAR_PROFILE"] != nil else { return }
+    let size = CGSize(width: 1440, height: 900)
+    let center = CGPoint(x: 720, y: 504)
+    func measureFrames(_ label: String, _ draw: (Double) throws -> Void) throws {
+      var samples = [Double]()
+      for i in -8..<120 {
+        try autoreleasepool {
+          let start = CACurrentMediaTime()
+          try draw(815_000_000 + Double(i) / 60)
+          if i >= 0 { samples.append((CACurrentMediaTime() - start) * 1000) }
+        }
+      }
+      samples.sort()
+      print(
+        String(
+          format: "PROFILE %@ median %.2f p95 %.2f max %.2f ms", label, samples[60], samples[113],
+          samples[119]))
+    }
+    func render<V: View>(_ view: V) throws {
+      let renderer = ImageRenderer(content: view.frame(width: size.width, height: size.height))
+      _ = try XCTUnwrap(renderer.cgImage)
+    }
+    try measureFrames("sunTexture") { t in
+      _ = try XCTUnwrap(
+        SolarPlanetTextureRenderer.image(name: "Sun", spin: t * 0.045, light: SIMD3(0, 0, 1)))
+    }
+    try measureFrames("behind") { t in
+      try render(SolarOrbitCanvas(time: t, center: center, planetDepth: .behindSun))
+    }
+    try measureFrames("foreground") { t in
+      try render(SolarOrbitCanvas(time: t, center: center, planetDepth: .inFrontOfSun))
+    }
+    for focus in [nil, "Saturn"] {
+      try measureFrames(focus ?? "full") { t in
+        try render(
+          SolarSystemArtwork(isActivated: false, onActivate: {}).orbitScene(
+            size: size, time: t, exitProgress: 0, focus: focus))
+      }
+    }
+  }
+}

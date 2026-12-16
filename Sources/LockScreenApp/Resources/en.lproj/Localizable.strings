@@ -86,3 +86,12 @@
 "Water" = "Water";
 "Wood" = "Wood";
 "Wooden Door" = "Wooden Door";
+
+"Planet.Mercury" = "MERCURY";
+"Planet.Venus" = "VENUS";
+"Planet.Earth" = "EARTH";
+"Planet.Mars" = "MARS";
+"Planet.Jupiter" = "JUPITER";
+"Planet.Saturn" = "SATURN";
+"Planet.Uranus" = "URANUS";
+"Planet.Neptune" = "NEPTUNE";

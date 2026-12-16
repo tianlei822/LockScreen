@@ -23,7 +23,7 @@ struct WoodDoorRingView: View {
           DoorRingButton(side: .left, knockCount: knockCount, onKnock: onKnock)
           DoorRingButton(side: .right, knockCount: knockCount, onKnock: onKnock)
         }
-        .position(x: proxy.size.width / 2, y: proxy.size.height * 0.54)
+        .position(x: proxy.size.width / 2, y: proxy.size.height * 0.5)
 
         VStack(spacing: 10) {
           Text(L10n.text("KNOCK THREE TIMES"))
@@ -92,6 +92,20 @@ private struct DoorRingButton: View {
             .offset(y: 20)
         }
 
+        if let lion = RitualArtwork.lion.image {
+          Image(nsImage: lion)
+            .resizable()
+            .interpolation(.high)
+            .frame(width: 108, height: 108)
+            .clipShape(Circle())
+            .saturation(0.62)
+            .brightness(struck ? 0.1 : -0.08)
+            .shadow(color: .black.opacity(0.86), radius: 6, y: 6)
+            .offset(y: -46)
+        } else {
+          Circle().fill(brass).frame(width: 48, height: 48)
+        }
+
         VStack(spacing: -2) {
           RoundedRectangle(cornerRadius: 3)
             .fill(brass)
@@ -102,7 +116,7 @@ private struct DoorRingButton: View {
             .stroke(
               AngularGradient(
                 colors: [
-                  Color.black, brass, Color(red: 1, green: 0.83, blue: 0.44), brass, Color.black,
+                  Color.black, brass, Color(red: 0.83, green: 0.66, blue: 0.4), brass, Color.black,
                 ],
                 center: .center
               ),
@@ -150,29 +164,14 @@ private struct DoorRingButton: View {
             .frame(width: 92, height: 92)
         }
         .frame(width: 92, height: 108, alignment: .top)
+        .rotation3DEffect(.degrees(abs(swing) * 1.8), axis: (x: 1, y: 0, z: 0), anchor: .top)
         .rotationEffect(.degrees(swing), anchor: .top)
         .offset(y: 24)
         .shadow(color: .black.opacity(0.82), radius: 8, y: 9)
 
-        Circle()
-          .fill(
-            RadialGradient(
-              colors: [Color(red: 0.98, green: 0.8, blue: 0.4), brass, Color.black],
-              center: .topLeading,
-              startRadius: 1,
-              endRadius: 34
-            )
-          )
-          .overlay(Circle().stroke(Color.black.opacity(0.72), lineWidth: 2))
-          .overlay {
-            Circle()
-              .stroke(brass.opacity(0.7), lineWidth: 1)
-              .padding(6)
-          }
-          .overlay(Circle().fill(Color.white.opacity(struck ? 0.22 : 0)))
-          .frame(width: 48, height: 48)
       }
-      .frame(width: 140, height: 154)
+      .padding(.top, 46)
+      .frame(width: 140, height: 186)
       .contentShape(Rectangle())
       .brightness(isHovered ? 0.045 : 0)
     }

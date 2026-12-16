@@ -22,54 +22,59 @@ struct FormationDoorArtwork: View {
   var body: some View {
     TimelineView(
       .animation(
-        minimumInterval: trajectory == .circle ? 1 / 18 : 1 / 20,
+        minimumInterval: 1 / 24,
         paused: RitualMotionPolicy.pausesVisualEffects(
           renderingPaused: ritualAnimationsPaused,
           reduceMotion: ritualMotionReduced
         )
       )
     ) { timeline in
-      GeometryReader { proxy in
-        let size = proxy.size
-        let time = timeline.date.timeIntervalSinceReferenceDate
-        let diameter = min(size.width, size.height) * 0.78
-        let level = max(0, min(1, energy))
-        let speed = isActivated ? 3.8 : 1 + level * 1.8
-        let pulse = 1 + sin(time * 1.5 * speed) * (0.012 + level * 0.018)
-        let activationAge = activationStart.map { time - $0 }
+      scene(time: timeline.date.timeIntervalSinceReferenceDate)
+    }
+  }
 
-        ZStack {
-          LinearGradient(
-            colors: [ink, Color(red: 0.018, green: 0.12, blue: 0.15), ink],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
+  func scene(time: TimeInterval) -> some View {
+    GeometryReader { proxy in
+      let size = proxy.size
+      let diameter = min(size.width, size.height) * 0.78
+      let level = max(0, min(1, energy))
+      // Offset the angle by charge. Multiplying an absolute timestamp by a
+      // changing speed used to teleport the rings on each trace update.
+      let orbitTime = time + level * 1.8
+      let pulse = 1.008 + sin(time * 1.5) * 0.008
+      let activationAge = activationStart.map { time - $0 }
+
+      ZStack {
+        LinearGradient(
+          colors: [ink, Color(red: 0.018, green: 0.12, blue: 0.15), ink],
+          startPoint: .topLeading,
+          endPoint: .bottomTrailing
+        )
+
+        FormationEnvironment(
+          trajectory: trajectory, time: time, energy: level, isActivated: isActivated
+        )
+        .scaleEffect(1.04)
+
+        if trajectory == .triangle {
+          LightningStormField(
+            style: trajectory.visualStyle,
+            time: time,
+            energy: level,
+            isActivated: isActivated,
+            seedOffset: 73,
+            presentation: .backdrop
           )
+        }
 
-          if trajectory == .circle {
-            FivePhaseAnimeBackdrop(
-              time: time,
-              energy: level,
-              isActivated: isActivated
-            )
-            .equatable()
-          }
+        vignette(size: size)
+          .opacity(0.4)
 
-          if trajectory == .triangle {
-            LightningStormField(
-              style: trajectory.visualStyle,
-              time: time,
-              energy: level,
-              isActivated: isActivated,
-              seedOffset: 73,
-              presentation: .backdrop
-            )
-          }
-
-          vignette(size: size)
-
+        if trajectory != .circle {
           godRays(diameter: diameter, time: time, level: level)
 
           formationLattice(size: size, time: time)
+            .opacity(0.32)
 
           polarLattice(size: size, diameter: diameter, time: time)
 
@@ -80,32 +85,32 @@ struct FormationDoorArtwork: View {
             diameter: diameter, dash: [2, 10], lineWidth: 1.2,
             brightness: ignition(level: level, index: 0, of: 4), time: time, phase: 0
           )
-          .rotationEffect(.degrees(time * 14 * speed))
+          .rotationEffect(.degrees(orbitTime * 14))
 
           ring(
             diameter: diameter * 0.74, dash: [20, 7, 3, 7], lineWidth: 1.8,
             brightness: ignition(level: level, index: 1, of: 4), time: time, phase: 1.3
           )
-          .rotationEffect(.degrees(-time * 22 * speed))
+          .rotationEffect(.degrees(-orbitTime * 22))
 
           ring(
             diameter: diameter * 0.52, dash: [], lineWidth: 0.8,
             brightness: ignition(level: level, index: 2, of: 4), time: time, phase: 2.6
           )
-          .rotationEffect(.degrees(-time * 7 * speed))
+          .rotationEffect(.degrees(-orbitTime * 7))
 
           ring(
             diameter: diameter * 0.4, dash: [12, 5], lineWidth: 1,
             brightness: ignition(level: level, index: 3, of: 4), time: time, phase: 3.9
           )
-          .rotationEffect(.degrees(time * 17 * speed))
+          .rotationEffect(.degrees(orbitTime * 17))
 
           if trajectory == .infinity {
             trigramBand(diameter: diameter * 0.93, time: time, level: level)
           }
 
           radialTicks(diameter: diameter * 0.845)
-            .rotationEffect(.degrees(time * 4 * speed))
+            .rotationEffect(.degrees(orbitTime * 4))
 
           chargeArc(diameter: diameter * 0.8, level: level)
 
@@ -118,7 +123,7 @@ struct FormationDoorArtwork: View {
               )
             )
             .frame(width: diameter * 0.64, height: diameter * 0.64)
-            .rotationEffect(.degrees(time * 9 * speed))
+            .rotationEffect(.degrees(orbitTime * 9))
 
           FormationPolygon(sides: 3)
             .stroke(
@@ -126,7 +131,7 @@ struct FormationDoorArtwork: View {
               lineWidth: 1 + (0.5 + 0.5 * sin(time * 2.7 + 1.1)) * 1.5 + level * 0.6
             )
             .frame(width: diameter * 0.48, height: diameter * 0.48)
-            .rotationEffect(.degrees(-time * 15 * speed))
+            .rotationEffect(.degrees(-orbitTime * 15))
 
           FormationPolygon(sides: 6)
             .stroke(
@@ -134,47 +139,49 @@ struct FormationDoorArtwork: View {
               lineWidth: 0.55 + (0.5 + 0.5 * sin(time * 3.2 + 2.4)) * 0.9 + level * 0.4
             )
             .frame(width: diameter * 0.34, height: diameter * 0.34)
-            .rotationEffect(.degrees(time * 21 * speed))
+            .rotationEffect(.degrees(orbitTime * 21))
 
           starMap(diameter: diameter * 0.58, time: time, level: level)
-            .rotationEffect(.degrees(time * 5 * speed))
+            .rotationEffect(.degrees(orbitTime * 5))
 
           sweepArc(
-            diameter: diameter * 0.62, time: time * speed, speed: 40, span: 0.16, tint: cyan)
+            diameter: diameter * 0.62, time: orbitTime, speed: 40, span: 0.16, tint: cyan)
           sweepArc(
-            diameter: diameter * 0.44, time: time * speed, speed: -28, span: 0.12, tint: jade)
+            diameter: diameter * 0.44, time: orbitTime, speed: -28, span: 0.12, tint: jade)
 
           runeOrbit(diameter: diameter * 0.68, time: time, level: level)
 
-          orbitingNodes(diameter: diameter * 0.57, time: time * speed, level: level)
+          orbitingNodes(diameter: diameter * 0.57, time: orbitTime, level: level)
 
           risingParticles(size: size, diameter: diameter, time: time, level: level)
 
-          centerCore(
-            diameter: diameter, time: time, level: level, speed: speed,
-            activationAge: activationAge
-          )
-
-          FormationDisciplineLayer(
-            trajectory: trajectory,
-            diameter: diameter,
-            time: time,
-            energy: level,
-            isActivated: isActivated
-          )
-
-          doorSeam(level: level)
-
-          if let activationAge, activationAge < 2.2 {
-            activationFX(diameter: diameter, size: size, age: activationAge)
+          if isActivated {
+            centerCore(
+              diameter: diameter, time: orbitTime, level: level,
+              activationAge: activationAge
+            )
           }
+          doorSeam(level: level)
+        }
 
-          cornerMarks(size: size)
+        FormationDisciplineLayer(
+          trajectory: trajectory,
+          diameter: diameter,
+          time: time,
+          energy: level,
+          isActivated: isActivated
+        )
+
+        if let activationAge, activationAge < 2.2 {
+          activationFX(diameter: diameter, size: size, age: activationAge)
         }
-        .scaleEffect(pulse)
-        .onChange(of: isActivated) {
-          activationStart = isActivated ? Date().timeIntervalSinceReferenceDate : nil
-        }
+
+        if trajectory != .circle { cornerMarks(size: size) }
+      }
+      .scaleEffect(trajectory == .circle ? 1 : pulse)
+      .clipped()
+      .onChange(of: isActivated) {
+        activationStart = isActivated ? Date().timeIntervalSinceReferenceDate : nil
       }
     }
   }
@@ -516,7 +523,7 @@ struct FormationDoorArtwork: View {
 
   // MARK: - Particles
 
-  /// Spirit motes rising off the array surface; density and speed scale with charge.
+  /// Spirit motes rising off the array surface; density and brightness scale with charge.
   private func risingParticles(size: CGSize, diameter: CGFloat, time: TimeInterval, level: Double)
     -> some View
   {
@@ -531,8 +538,7 @@ struct FormationDoorArtwork: View {
         let hash2 = abs(sin(seed * 78.233) * 12578.1459).truncatingRemainder(dividingBy: 1)
         let hash3 = abs(sin(seed * 39.425) * 9631.317).truncatingRemainder(dividingBy: 1)
 
-        let speedBoost = (isActivated ? 2.1 : 0.55 + level * 1.25)
-        let riseSpeed = (16 + hash1 * 30) * speedBoost
+        let riseSpeed = (16 + hash1 * 30)
         let traveled = (time * riseSpeed + seed * 61).truncatingRemainder(dividingBy: Double(cycle))
         let phase = traveled / Double(cycle)
 
@@ -562,7 +568,7 @@ struct FormationDoorArtwork: View {
   // MARK: - Core, seam, activation
 
   private func centerCore(
-    diameter: CGFloat, time: TimeInterval, level: Double, speed: Double,
+    diameter: CGFloat, time: TimeInterval, level: Double,
     activationAge: TimeInterval?
   ) -> some View {
     let pop = activationAge.map { $0 < 0.45 ? (1 - $0 / 0.45) * 0.3 : 0 } ?? 0
@@ -583,12 +589,12 @@ struct FormationDoorArtwork: View {
       Rectangle()
         .stroke(jade.opacity(0.9), lineWidth: 1.2)
         .frame(width: diameter * 0.11, height: diameter * 0.11)
-        .rotationEffect(.degrees(45 + time * 18 * speed))
+        .rotationEffect(.degrees(45 + time * 18))
 
       Rectangle()
         .stroke((isActivated ? gold : cyan).opacity(0.85), lineWidth: 1)
         .frame(width: diameter * 0.072, height: diameter * 0.072)
-        .rotationEffect(.degrees(45 - time * 26 * speed))
+        .rotationEffect(.degrees(45 - time * 26))
     }
     .frame(width: diameter * 0.2, height: diameter * 0.2)
     .scaleEffect(1 + level * 0.12 + pop)

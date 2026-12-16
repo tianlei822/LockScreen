@@ -3,6 +3,7 @@ import SwiftUI
 struct RitualButtonStyle: ButtonStyle {
   let palette: ThemePalette
   var isEmphasized = false
+  var cornerRadius: CGFloat = 6
 
   @State private var isHovered = false
   @Environment(\.isEnabled) private var isEnabled
@@ -17,14 +18,14 @@ struct RitualButtonStyle: ButtonStyle {
         isEmphasized ? palette.backdrop : (active ? palette.primaryText : palette.secondaryText)
       )
       .background {
-        RoundedRectangle(cornerRadius: 6)
+        RoundedRectangle(cornerRadius: cornerRadius)
           .fill(
             isEmphasized
               ? palette.accent
               : palette.backdrop.opacity(reduceTransparency ? 1 : 0.8)
           )
           .overlay {
-            RoundedRectangle(cornerRadius: 6)
+            RoundedRectangle(cornerRadius: cornerRadius)
               .fill(
                 LinearGradient(
                   colors: [.white.opacity(active ? 0.14 : 0.065), .clear],
@@ -35,12 +36,12 @@ struct RitualButtonStyle: ButtonStyle {
           }
       }
       .overlay {
-        RoundedRectangle(cornerRadius: 6)
+        RoundedRectangle(cornerRadius: cornerRadius)
           .strokeBorder(palette.detail.opacity(active ? 0.52 : 0.24), lineWidth: 1)
       }
       .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
       .opacity(isEnabled ? 1 : 0.4)
-      .contentShape(RoundedRectangle(cornerRadius: 6))
+      .contentShape(RoundedRectangle(cornerRadius: cornerRadius))
       .onHover { isHovered = $0 }
       .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: active)
       .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: configuration.isPressed)

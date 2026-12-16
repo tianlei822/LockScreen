@@ -167,70 +167,14 @@ struct LightningStormField: View {
             height: height,
             variant: profile.variant
           )
-          let shadowPath = thunderCloudPath(
-            center: CGPoint(x: center.x, y: center.y + height * 0.14),
-            width: width * 0.94,
-            height: height * 0.88,
-            variant: profile.variant
-          )
+          // Light the textured cloud bank without drawing opaque cartoon outlines.
           var haze = context
-          haze.addFilter(.blur(radius: 12))
+          haze.blendMode = .screen
+          haze.addFilter(.blur(radius: height * 0.32))
           haze.fill(
             path,
             with: .color(
-              style.primary.opacity(0.085 + intensity * 0.12 + cloudCharge * 0.18)
-            )
-          )
-          context.fill(
-            shadowPath,
-            with: .color(
-              Color(red: 0.025, green: 0.03, blue: 0.075).opacity(
-                0.38 + cloudCharge * 0.14
-              )
-            )
-          )
-          context.fill(
-            path,
-            with: .linearGradient(
-              Gradient(colors: [
-                style.secondary.opacity(0.09 + cloudCharge * 0.16),
-                Color(red: 0.07, green: 0.075, blue: 0.15)
-                  .opacity(0.38 + cloudCharge * 0.16),
-                Color(red: 0.025, green: 0.03, blue: 0.08)
-                  .opacity(0.5 + cloudCharge * 0.1),
-              ]),
-              startPoint: CGPoint(x: center.x, y: center.y - height * 0.54),
-              endPoint: CGPoint(x: center.x, y: center.y + height * 0.34)
-            )
-          )
-          context.stroke(
-            thunderCloudRimPath(
-              center: center,
-              width: width,
-              height: height,
-              variant: profile.variant
-            ),
-            with: .color(
-              style.secondary.opacity(0.13 + intensity * 0.16 + cloudCharge * 0.44)
-            ),
-            lineWidth: 0.85 + cloudCharge * 1.65
-          )
-          context.stroke(
-            thunderCloudUndersidePath(
-              center: center,
-              width: width,
-              height: height,
-              variant: profile.variant
-            ),
-            with: .color(
-              style.primary.opacity(0.11 + intensity * 0.18 + cloudCharge * 0.48)
-            ),
-            style: StrokeStyle(
-              lineWidth: 0.9 + cloudCharge * 1.85,
-              lineCap: .round,
-              lineJoin: .round
-            )
-          )
+              style.secondary.opacity(0.03 + intensity * 0.12 + cloudCharge * 0.21)))
 
           if index.isMultiple(of: 3) {
             if dischargeIntensity > 0.12 {
@@ -416,77 +360,6 @@ struct LightningStormField: View {
         ))
     }
     return path
-  }
-
-  private func thunderCloudRimPath(
-    center: CGPoint,
-    width: CGFloat,
-    height: CGFloat,
-    variant: Int
-  ) -> Path {
-    let crownLift: CGFloat = variant % 3 == 1 ? 0.46 : variant % 3 == 2 ? 0.24 : 0.3
-    let skew: CGFloat = variant % 3 == 2 ? 0.07 : variant % 3 == 1 ? -0.035 : 0
-    var path = Path()
-    path.move(to: CGPoint(x: center.x - width * 0.46, y: center.y + height * 0.08))
-    path.addCurve(
-      to: CGPoint(x: center.x - width * 0.18, y: center.y - height * 0.18),
-      control1: CGPoint(x: center.x - width * 0.42, y: center.y - height * 0.12),
-      control2: CGPoint(x: center.x - width * 0.3, y: center.y - height * 0.28)
-    )
-    path.addCurve(
-      to: CGPoint(
-        x: center.x + width * (0.12 + skew),
-        y: center.y - height * crownLift
-      ),
-      control1: CGPoint(
-        x: center.x - width * (0.08 - skew),
-        y: center.y - height * (crownLift + 0.2)
-      ),
-      control2: CGPoint(
-        x: center.x + width * (0.06 + skew),
-        y: center.y - height * (crownLift + 0.22)
-      )
-    )
-    path.addCurve(
-      to: CGPoint(x: center.x + width * 0.46, y: center.y + height * 0.08),
-      control1: CGPoint(x: center.x + width * 0.25, y: center.y - height * 0.3),
-      control2: CGPoint(x: center.x + width * 0.4, y: center.y - height * 0.12)
-    )
-    return path
-  }
-
-  private func thunderCloudUndersidePath(
-    center: CGPoint,
-    width: CGFloat,
-    height: CGFloat,
-    variant: Int
-  ) -> Path {
-    let slant: CGFloat = variant % 3 == 2 ? 0.05 : variant % 3 == 1 ? -0.035 : 0
-    return Path { path in
-      path.move(
-        to: CGPoint(
-          x: center.x - width * (0.46 - slant),
-          y: center.y + height * 0.16
-        ))
-      path.addCurve(
-        to: CGPoint(x: center.x - width * 0.15, y: center.y + height * 0.27),
-        control1: CGPoint(x: center.x - width * 0.36, y: center.y + height * 0.24),
-        control2: CGPoint(x: center.x - width * 0.26, y: center.y + height * 0.29)
-      )
-      path.addCurve(
-        to: CGPoint(x: center.x + width * 0.16, y: center.y + height * 0.24),
-        control1: CGPoint(x: center.x - width * 0.04, y: center.y + height * 0.18),
-        control2: CGPoint(x: center.x + width * 0.05, y: center.y + height * 0.32)
-      )
-      path.addCurve(
-        to: CGPoint(
-          x: center.x + width * (0.46 + slant),
-          y: center.y + height * 0.13
-        ),
-        control1: CGPoint(x: center.x + width * 0.28, y: center.y + height * 0.28),
-        control2: CGPoint(x: center.x + width * 0.38, y: center.y + height * 0.22)
-      )
-    }
   }
 
   private func cloudDischargeGeometry(

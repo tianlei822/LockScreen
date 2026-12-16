@@ -7,17 +7,20 @@ struct SolarSystemArtwork: View {
   @Environment(\.ritualAnimationsPaused) private var ritualAnimationsPaused
   @Environment(\.ritualMotionReduced) private var ritualMotionReduced
   @State private var exitStartedAt: Date?
+  @State private var focus: String?
 
   var body: some View {
     GeometryReader { proxy in
       let size = proxy.size
-      let unit = min(size.width, size.height)
       let center = CGPoint(x: size.width * 0.5, y: size.height * 0.56)
 
       ZStack {
+        RitualArtwork.stars.background(size: size)
+          .opacity(isActivated ? 0 : 1)
+
         TimelineView(
           .animation(
-            minimumInterval: 1 / 30,
+            minimumInterval: 1 / 60,
             paused: RitualMotionPolicy.pausesVisualEffects(
               renderingPaused: ritualAnimationsPaused,
               reduceMotion: ritualMotionReduced
@@ -30,31 +33,18 @@ struct SolarSystemArtwork: View {
             max(0, exitStartedAt.map { timeline.date.timeIntervalSince($0) / 1.35 } ?? 0)
           )
 
-          ZStack {
-            SolarOrbitCanvas(time: time, center: center, planetDepth: .behindSun)
-              .opacity(max(0, 1 - exitProgress * 1.08))
-              .scaleEffect(1 + exitProgress * 0.16, anchor: .center)
-              .blur(radius: exitProgress * 13)
-
-            SolarWarpExitCanvas(
-              center: center,
-              progress: exitProgress
-            )
-
-            SolarUnlockSun(
-              diameter: unit * 0.14,
-              time: time,
-              exitProgress: exitProgress,
-              onActivate: onActivate
-            )
-            .position(center)
-
-            SolarOrbitCanvas(time: time, center: center, planetDepth: .inFrontOfSun)
-              .opacity(max(0, 1 - exitProgress * 1.08))
-              .scaleEffect(1 + exitProgress * 0.16, anchor: .center)
-              .blur(radius: exitProgress * 13)
-              .allowsHitTesting(false)
-          }
+          orbitScene(size: size, time: time, exitProgress: exitProgress, focus: focus)
+            .contentShape(Rectangle())
+            .onContinuousHover { phase in
+              switch phase {
+              case .active(let point):
+                let foreground = SolarOrbitCanvas(
+                  time: time, center: center, planetDepth: .inFrontOfSun)
+                focus = isActivated ? nil : foreground.planet(at: point, size: size)
+              case .ended:
+                focus = nil
+              }
+            }
         }
         .opacity(isActivated && ritualMotionReduced ? 0 : 1)
 
@@ -91,9 +81,44 @@ struct SolarSystemArtwork: View {
       )
     }
     .onChange(of: isActivated) { _, activated in
+      focus = nil
       exitStartedAt = activated ? Date() : nil
     }
     .animation(.easeOut(duration: ritualMotionReduced ? 0.18 : 0.28), value: isActivated)
+  }
+
+  func orbitScene(size: CGSize, time: TimeInterval, exitProgress: Double, focus: String?)
+    -> some View
+  {
+    let unit = min(size.width, size.height)
+    let center = CGPoint(x: size.width * 0.5, y: size.height * 0.56)
+    let foreground = SolarOrbitCanvas(
+      time: time, center: center, planetDepth: .inFrontOfSun, focus: focus)
+    return ZStack {
+      SolarOrbitCanvas(time: time, center: center, planetDepth: .behindSun, focus: focus)
+        .opacity(max(0, 1 - exitProgress * 1.08))
+        .scaleEffect(1 + exitProgress * 0.16, anchor: .center)
+        .blur(radius: exitProgress * 13)
+
+      SolarWarpExitCanvas(
+        center: center,
+        progress: exitProgress
+      )
+
+      SolarUnlockSun(
+        diameter: unit * 0.14,
+        time: time,
+        exitProgress: exitProgress,
+        onActivate: onActivate
+      )
+      .position(center)
+
+      foreground
+        .opacity(max(0, 1 - exitProgress * 1.08))
+        .scaleEffect(1 + exitProgress * 0.16, anchor: .center)
+        .blur(radius: exitProgress * 13)
+        .allowsHitTesting(false)
+    }
   }
 }
 
@@ -112,23 +137,25 @@ private struct SolarUnlockSun: View {
     let exitOpacity = 1 - max(0, (exitProgress - 0.6) / 0.4)
 
     ZStack {
-      Circle()
-        .fill(Color.orange.opacity(0.22))
-        .frame(width: diameter * 2.35, height: diameter * 2.35)
-        .blur(radius: diameter * 0.34)
+      RadialGradient(
+        colors: [Color.orange.opacity(0.38), Color.orange.opacity(0.13), .clear],
+        center: .center, startRadius: diameter * 0.45, endRadius: diameter * 1.45
+      )
+      .frame(width: diameter * 2.9, height: diameter * 2.9)
 
-      Circle()
-        .trim(from: 0.04, to: 0.82)
-        .stroke(
-          AngularGradient(
-            colors: [.clear, Color.orange.opacity(0.58), .clear, Color.yellow.opacity(0.42)],
-            center: .center
-          ),
-          style: StrokeStyle(lineWidth: max(1.2, diameter * 0.018), lineCap: .round)
-        )
-        .frame(width: diameter * 1.28, height: diameter * 1.28)
-        .rotationEffect(.degrees(time * 4.2))
-        .blur(radius: 1.2)
+      if let corona = RitualArtwork.corona.image {
+        // The painted limb spans 58% of the texture. Keep it behind the disc.
+        Image(nsImage: corona)
+          .resizable()
+          .interpolation(.high)
+          .frame(width: diameter * 1.74, height: diameter * 1.74)
+          .offset(x: diameter * 0.006, y: diameter * 0.022)
+          .rotationEffect(.radians((time * 0.023).truncatingRemainder(dividingBy: 2 * .pi)))
+          .blendMode(.screen)
+      }
+
+      SolarProminences(time: time)
+        .frame(width: diameter * 2, height: diameter * 2)
 
       Circle()
         .fill(
@@ -150,7 +177,7 @@ private struct SolarUnlockSun: View {
         }
         .overlay {
           Circle()
-            .stroke(Color.white.opacity(isHovering ? 0.82 : 0.3), lineWidth: 1)
+            .stroke(Color.white.opacity(isHovering ? 0.82 : 0), lineWidth: 1)
             .padding(-8)
         }
         .shadow(color: Color.orange.opacity(0.9), radius: isHovering ? 34 : 22)
@@ -273,16 +300,50 @@ private struct SolarWarpExitCanvas: View {
   }
 }
 
+private struct SolarProminences: View {
+  let time: TimeInterval
+
+  var body: some View {
+    Canvas { context, size in
+      let r = size.width * 0.25
+      context.translateBy(x: size.width * 0.5, y: size.height * 0.5)
+      context.blendMode = .plusLighter
+      for index in 0..<28 {
+        let seed = Double(index + 1)
+        let age = (time * (0.12 + detailHash(seed) * 0.21) + seed * 0.618)
+          .truncatingRemainder(dividingBy: 1)
+        let lift = sin(.pi * age)
+        let height = r * lift * (0.08 + 0.26 * detailHash(seed * 2.7))
+        var loop = context
+        loop.rotate(by: .radians(seed * 2.4 + time * 0.023))
+        for strand in 0..<4 {
+          let width = r * (0.035 + Double(strand) * 0.013)
+          var arc = Path()
+          arc.move(to: CGPoint(x: -width, y: -r * 0.97))
+          arc.addCurve(
+            to: CGPoint(x: width, y: -r * 0.97),
+            control1: CGPoint(x: -width * 2.2, y: -r - height),
+            control2: CGPoint(x: width * 2.5 + height * 0.5, y: -r - height * 1.22))
+          loop.stroke(
+            arc, with: .color(Color.orange.opacity(lift * 0.46)),
+            lineWidth: max(0.35, r * 0.008))
+        }
+      }
+    }
+  }
+}
+
 private struct SolarGranulationCanvas: View {
   let time: TimeInterval
 
   var body: some View {
-    Canvas(opaque: false, rendersAsynchronously: true) { context, size in
+    Canvas(opaque: false, rendersAsynchronously: SolarOrbitRenderPolicy.rendersAsynchronously) {
+      context, size in
       let radius = min(size.width, size.height) * 0.5
       let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
 
       if let image = SolarPlanetTextureRenderer.image(
-        name: "Sun", spin: time * 0.045, light: SIMD3(0, 0, 1)
+        name: "Sun", spin: time * 0.045, light: SIMD3(0, 0, 1), diameter: size.width
       ) {
         context.draw(Image(decorative: image, scale: 1), in: CGRect(origin: .zero, size: size))
         return

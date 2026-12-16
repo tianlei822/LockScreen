@@ -33,59 +33,57 @@ struct WoodenDoorArtwork: View {
           endPoint: .trailing
         )
 
-        plankDepth(size: size)
+        if RitualArtwork.ancientGate.image != nil {
+          RitualArtwork.ancientGate.background(size: size)
+            .overlay(edgeWood.opacity(0.16))
+        } else {
+          plankDepth(size: size)
 
-        woodMaterial(size: size, alignment: .center)
-          .opacity(0.6)
+          woodMaterial(size: size, alignment: .center)
+            .opacity(0.6)
 
-        agedWoodWear(size: size)
+          agedWoodWear(size: size)
 
-        woodGrain(size: size)
-          .opacity(0.4)
+          woodGrain(size: size)
+            .opacity(0.4)
 
-        ForEach(0..<2, id: \.self) { column in
-          ForEach(0..<2, id: \.self) { row in
-            carvedPanel(column: column, row: row, size: size)
+          ForEach(0..<2, id: \.self) { column in
+            ForEach(0..<2, id: \.self) { row in
+              carvedPanel(column: column, row: row, size: size)
+            }
+          }
+
+          materialLighting(size: size)
+
+          doorSeam(size: size)
+
+          WoodDoorOrnamentLayer(knockCount: knockCount)
+
+          ForEach(0..<12, id: \.self) { index in
+            Circle()
+              .fill(
+                RadialGradient(
+                  colors: [
+                    Color(red: 0.94, green: 0.72, blue: 0.34),
+                    brass,
+                    Color(red: 0.19, green: 0.105, blue: 0.035),
+                  ],
+                  center: UnitPoint(x: 0.34, y: 0.3),
+                  startRadius: 0,
+                  endRadius: 6
+                )
+              )
+              .overlay(Circle().stroke(Color.black.opacity(0.72), lineWidth: 1))
+              .shadow(color: Color.black.opacity(0.52), radius: 2, x: 1, y: 2)
+              .frame(width: 8, height: 8)
+              .position(
+                x: index.isMultiple(of: 2) ? 18 : size.width - 18,
+                y: 28 + CGFloat(index / 2) * (size.height - 56) / 5
+              )
           }
         }
-
-        materialLighting(size: size)
-
-        doorSeam(size: size)
-
         knockSeals(size: size)
-
         knockResponse(size: size)
-
-        WoodDoorOrnamentLayer(knockCount: knockCount)
-
-        ForEach(0..<12, id: \.self) { index in
-          Circle()
-            .fill(
-              RadialGradient(
-                colors: [
-                  Color(red: 0.94, green: 0.72, blue: 0.34),
-                  brass,
-                  Color(red: 0.19, green: 0.105, blue: 0.035),
-                ],
-                center: UnitPoint(x: 0.34, y: 0.3),
-                startRadius: 0,
-                endRadius: 6
-              )
-            )
-            .overlay(Circle().stroke(Color.black.opacity(0.72), lineWidth: 1))
-            .shadow(color: Color.black.opacity(0.52), radius: 2, x: 1, y: 2)
-            .frame(width: 8, height: 8)
-            .position(
-              x: index.isMultiple(of: 2) ? 18 : size.width - 18,
-              y: 28 + CGFloat(index / 2) * (size.height - 56) / 5
-            )
-        }
-      }
-      .overlay {
-        Rectangle()
-          .stroke(edgeWood, lineWidth: 10)
-          .padding(5)
       }
       .task(id: knockCount) {
         guard knockCount > 0, !ritualMotionReduced else {
@@ -395,6 +393,13 @@ struct WoodenDoorArtwork: View {
           .scaleEffect(x: column == 0 ? 1 : -1, y: 1)
           .opacity(0.78)
           .clipShape(RoundedRectangle(cornerRadius: 4))
+      }
+      .overlay {
+        if row == 0 {
+          RitualArtwork.carving.background(size: panelSize)
+            .scaleEffect(x: column == 0 ? 1 : -1, y: 1)
+            .opacity(0.84)
+        }
       }
       .overlay {
         woodGrain(size: panelSize, plankCount: 1, seedOffset: column * 139 + row * 57)

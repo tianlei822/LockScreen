@@ -31,7 +31,7 @@ struct FormationDisciplineLayer: View {
   }
 
   private var baguaFormation: some View {
-    let rotation = time * (isActivated ? -20 : -5)
+    let rotation = -time * 5 - energy * 35
     let style = trajectory.visualStyle
 
     return ZStack {
@@ -59,17 +59,19 @@ struct FormationDisciplineLayer: View {
         style: style
       )
 
-      Text("☯")
-        .font(.system(size: diameter * 0.14, weight: .light))
-        .foregroundStyle(
-          LinearGradient(
-            colors: [style.flare, style.primary, style.secondary],
-            startPoint: .top,
-            endPoint: .bottom
-          )
-        )
-        .rotationEffect(.degrees(rotation))
-        .shadow(color: style.primary.opacity(0.72), radius: 12 + energy * 12)
+      Group {
+        if let jade = RitualArtwork.bagua.image {
+          Image(nsImage: jade)
+            .resizable()
+            .interpolation(.high)
+            .frame(width: diameter * 0.26, height: diameter * 0.26)
+            .clipShape(Circle())
+        } else {
+          Text("☯").font(.system(size: diameter * 0.14)).foregroundStyle(style.primary)
+        }
+      }
+      .rotationEffect(.degrees(rotation))
+      .shadow(color: style.primary.opacity(0.5), radius: 10 + energy * 12)
 
       ForEach(0..<2, id: \.self) { index in
         Circle()
@@ -86,8 +88,6 @@ struct FormationDisciplineLayer: View {
   private var thunderFormation: some View {
     let style = trajectory.visualStyle
     let flash = pow(max(0, sin(time * 5.7)), 14)
-    let boltBeat = 0.5 + 0.5 * sin(time * 5.2)
-    let boltBounce = abs(sin(time * 3.4))
 
     return ZStack {
       OrbitingSubformationField(
@@ -116,34 +116,25 @@ struct FormationDisciplineLayer: View {
       )
       .frame(width: diameter * 0.74, height: diameter * 0.74)
 
-      ZStack {
-        Circle()
-          .fill(style.primary.opacity(0.2 + energy * 0.32 + flash * 0.28))
-          .blur(radius: 10 + energy * 10)
-
-        Circle()
-          .stroke(Color.white.opacity(0.58 + flash * 0.4), lineWidth: 1 + energy * 1.5)
-
+      if let guardian = RitualArtwork.thunder.image {
+        ZStack {
+          RadialGradient(
+            colors: [.black, .black.opacity(0.9), .clear],
+            center: .center, startRadius: 0, endRadius: diameter * 0.17)
+          Image(nsImage: guardian)
+            .resizable()
+            .interpolation(.high)
+            .contrast(1 + flash * 0.22)
+            .blendMode(.screen)
+        }
+        .frame(width: diameter * 0.34, height: diameter * 0.34)
+      } else {
         Image(systemName: "bolt.fill")
           .font(.system(size: diameter * 0.057, weight: .black))
-          .foregroundStyle(
-            LinearGradient(
-              colors: [.white, style.flare, style.primary],
-              startPoint: .top,
-              endPoint: .bottom
-            )
-          )
-          .shadow(color: style.primary.opacity(0.88), radius: 5 + energy * 8)
-          .scaleEffect(0.9 + boltBeat * 0.2 + flash * 0.16)
-          .offset(y: -diameter * 0.009 * boltBounce)
-          .rotationEffect(.degrees(sin(time * 2.3) * 3.5))
+          .foregroundStyle(style.flare)
       }
-      .frame(width: diameter * 0.105, height: diameter * 0.105)
-      .shadow(color: style.primary, radius: 12 + energy * 15)
-      .scaleEffect(1 + flash * 0.14 + sin(time * 4.4) * 0.025)
     }
     .frame(width: diameter, height: diameter)
-    .blendMode(.plusLighter)
   }
 
 }
