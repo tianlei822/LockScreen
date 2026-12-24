@@ -3,7 +3,7 @@ import LockScreenCore
 import SwiftUI
 
 struct LockScreenView: View {
-  @StateObject private var coordinator: RitualCoordinator
+  @ObservedObject var coordinator: RitualCoordinator
   @State private var controlsVisible = true
   @State private var usesKeyboardNavigation = false
   @State private var controlsVisibilityTask: Task<Void, Never>?
@@ -24,21 +24,6 @@ struct LockScreenView: View {
 
   private var headerInset: CGFloat {
     isImmersive || showsFivePhases ? 24 : (flow.theme == .vault ? 32 : 48)
-  }
-
-  init(
-    initialTheme: DoorTheme = .solar,
-    vaultPasscode: String = LockFlow.defaultVaultPasscode,
-    backgroundMode: Bool = false, vaultPasscodeStore: VaultPasscodeStore = VaultPasscodeStore()
-  ) {
-    _coordinator = StateObject(
-      wrappedValue: RitualCoordinator(
-        initialTheme: initialTheme,
-        vaultPasscode: vaultPasscode,
-        backgroundMode: backgroundMode,
-        vaultPasscodeStore: vaultPasscodeStore
-      )
-    )
   }
 
   var body: some View {
@@ -162,9 +147,9 @@ struct LockScreenView: View {
     }
     .onDisappear {
       controlsVisibilityTask?.cancel()
-      coordinator.cancel()
     }
     .onChange(of: coordinator.sessionID) {
+      isThemePickerPresented = false
       ritualIsFocused = flow.theme != .vault
       revealControls()
     }
@@ -172,7 +157,6 @@ struct LockScreenView: View {
       if paused {
         isThemePickerPresented = false
         controlsVisibilityTask?.cancel()
-        coordinator.reset()
       } else {
         revealControls()
       }

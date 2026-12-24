@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 
 @testable import LockScreenApp
@@ -73,18 +74,48 @@ final class WindowPresentationTests: XCTestCase {
   }
 
   @MainActor
-  func testSecondaryScreenCoverUsesANonactivatingPanel() {
-    let panel = WindowPresentation.makeScreenCover(
-      contentRect: NSRect(x: 0, y: 0, width: 320, height: 240)
+  func testDisplaysHostTheSameRitualAtIndependentSizes() throws {
+    let primary = WindowPresentation.makeRitualPanel(
+      contentRect: NSRect(x: 0, y: 0, width: 1512, height: 982)
     )
-    defer { panel.close() }
+    let external = NSRect(x: -3440, y: -200, width: 3440, height: 1440)
+    let panels = WindowPresentation.panels(for: [external], reusing: [])
+    let panel = try XCTUnwrap(panels.first)
+    defer {
+      primary.close()
+      panel.close()
+    }
 
+    let mainHost = try XCTUnwrap(primary.contentView as? NSHostingView<HostedRitualView>)
+    let host = try XCTUnwrap(panel.contentView as? NSHostingView<HostedRitualView>)
+    XCTAssertFalse(mainHost === host)
+    XCTAssertEqual(mainHost.bounds.size, primary.frame.size)
+    XCTAssertEqual(panel.frame, external)
+    XCTAssertEqual(host.bounds.size, external.size)
+    XCTAssertTrue(mainHost.rootView.activity === host.rootView.activity)
+    let coordinator = mainHost.rootView.activity.coordinator
+    let originalTheme = coordinator.flow.theme
+    defer { coordinator.selectTheme(originalTheme) }
+    coordinator.selectTheme(.wood)
+    host.rootView.activity.coordinator.knockWoodDoor()
+    XCTAssertEqual(coordinator.flow.woodKnockCount, 1)
+
+    XCTAssertTrue(panel.canBecomeKey)
     XCTAssertTrue(panel.styleMask.contains(.nonactivatingPanel))
     XCTAssertTrue(panel.isFloatingPanel)
     XCTAssertFalse(panel.hidesOnDeactivate)
     XCTAssertEqual(panel.level, .screenSaver)
     XCTAssertTrue(panel.collectionBehavior.contains(.canJoinAllSpaces))
     XCTAssertTrue(panel.collectionBehavior.contains(.canJoinAllApplications))
+
+    let portrait = NSRect(x: 1512, y: 0, width: 1080, height: 1920)
+    let resized = WindowPresentation.panels(for: [portrait], reusing: panels)
+    XCTAssertTrue(resized.first === panel)
+    XCTAssertTrue(panel.contentView === host)
+    XCTAssertEqual(panel.frame, portrait)
+    XCTAssertEqual(host.bounds.size, portrait.size)
+    XCTAssertTrue(WindowPresentation.panels(for: [], reusing: resized).isEmpty)
+    XCTAssertEqual(coordinator.flow.woodKnockCount, 1)
   }
 
   @MainActor
@@ -168,38 +199,47 @@ final class WindowPresentationTests: XCTestCase {
   }
 
   @MainActor
-  func testCancelledFadeRestoresWindowOpacity() async {
-    let window = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 320, height: 240),
-      styleMask: [.borderless],
-      backing: .buffered,
-      defer: false
-    )
+  func testCancelledFadeRestoresAllDisplayOpacities() async {
+    let windows = [makeFadeWindow(), makeFadeWindow()]
     let started = expectation(description: "window fade started")
     let fade = Task { @MainActor in
       started.fulfill()
-      await WindowPresentation.fadeOut(window)
+      await WindowPresentation.fadeOut(windows)
     }
 
     await fulfillment(of: [started], timeout: 1)
     fade.cancel()
     await fade.value
 
-    XCTAssertEqual(window.alphaValue, 1)
+    XCTAssertEqual(windows.map(\.alphaValue), [1, 1])
+  }
+
+  @MainActor
+  func testCompletedFadeHidesEveryDisplay() async {
+    let windows = [makeFadeWindow(), makeFadeWindow()]
+
+    await WindowPresentation.fadeOut(windows)
+
+    XCTAssertEqual(windows.map(\.alphaValue), [0, 0])
   }
 
   @MainActor
   func testRestoringWindowOpacityPreparesItForTheNextPresentation() {
-    let window = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 320, height: 240),
-      styleMask: [.borderless],
-      backing: .buffered,
-      defer: false
-    )
+    let window = makeFadeWindow()
     window.alphaValue = 0
 
     WindowPresentation.restoreWindowOpacity(window)
 
     XCTAssertEqual(window.alphaValue, 1)
+  }
+
+  @MainActor
+  private func makeFadeWindow() -> NSWindow {
+    NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 320, height: 240),
+      styleMask: [.borderless],
+      backing: .buffered,
+      defer: false
+    )
   }
 }

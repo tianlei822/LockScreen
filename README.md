@@ -101,7 +101,7 @@ TCC 权限连续性。可通过 `APPLE_SIGNING_IDENTITY` 指定其他证书；�
 
 - Choose `Solar Atlas`, `Five-Phase Formation`, `Wooden Door`, `Ink Landscape`, or `Cipher Vault` in the upper-left corner. / 在左上角选择太阳星图、五行阵法、木门、水墨山水或密码箱。
 - Press `R` or use the upper-right reset button to restart the current ritual, including partial codes, traces, and knock feedback. / 按 `R` 或点击右上角重置按钮，重新开始当前仪式，同时清空未完成的密码、描摹与敲击反馈。
-- On `Solar Atlas`, double-click the sun. VoiceOver users can activate the named sun button once. / 在 `Solar Atlas` 中双击太阳；VoiceOver 用户可直接激活已命名的太阳按钮。
+- On `Solar Atlas`, hover over a planet to see its name and a close-up. Double-click the sun to unlock. VoiceOver users can activate the named sun button once. / 在 `Solar Atlas` 中，鼠标悬停在行星上时才显示它的名称和放大图。双击太阳解锁，VoiceOver 用户可直接激活已命名的太阳按钮。
 - On `Wooden Door`, knock either brass ring three times. / 在 `Wooden Door` 中敲击任意黄铜门环三次。
 - On `Five-Phase Formation`, choose `Five Phases`, `Bagua Flow`, or `Thunder Seal`, then trace the glowing track. / 在 `Five-Phase Formation` 中选择“五行阵”、“八卦流转”或“雷霆法印”，然后沿发光轨迹描摹。
 - Move the pointer to reveal formation controls, or press `Tab` to keep them visible while navigating with the keyboard. / 移动指针可显示阵法控件；按 `Tab` 进入键盘导航时，控件保持可见。
@@ -111,7 +111,8 @@ TCC 权限连续性。可通过 `APPLE_SIGNING_IDENTITY` 指定其他证书；�
 - Press `⇧⌘F` or use the upper-right button to toggle immersive/windowed mode. / 按 `⇧⌘F` 或点击右上角按钮切换沉浸/窗口模式。
 - Use the configured shortcut anywhere to summon the ritual while the background lurker runs. Carbon registers it globally, so choose a preset that does not conflict with shortcuts you rely on in other apps. / 后台潜伏运行时，可在任意位置使用已配置快捷键召唤仪式。该快捷键通过 Carbon 全局注册，请选择不会与常用应用快捷键冲突的预设。
 - Interface text follows English or Simplified Chinese system language settings. Reduce Motion pauses decorative timelines and replaces large transitions; Reduce Transparency strengthens control backplates. / 界面文字会跟随英文或简体中文系统语言设置；“减弱动态效果”会暂停装饰性时间线并简化大型转场，“降低透明度”会增强控件底板。
-- Immersive mode is a kiosk-style takeover: its overlay joins every Space, the menu bar and Dock are hidden, secondary displays are blanked, and app switching/force quit are disabled while the ritual is frontmost. Exit with `⇧⌘F` or `⌘Q`. Note that an unbundled `swift run` binary is not allowed to become the frontmost app on recent macOS, so full coverage requires the bundled app from `sh Scripts/build-app.sh`. / 沉浸模式是 kiosk 式接管：浮层会加入所有工作区，同时隐藏菜单栏与程序坞、以黑屏遮盖副屏，并在仪式位于最前时禁用应用切换与强制退出；可用 `⇧⌘F` 或 `⌘Q` 退出。注意 macOS 不允许未打包的 `swift run` 二进制成为最前应用，完整覆盖效果需使用 `sh Scripts/build-app.sh` 打包后的应用。
+- In immersive mode, each display fits the same theme to its own dimensions. You can switch themes or finish the ritual on any display. All displays fade out together. / 沉浸模式下，每块屏幕按自身尺寸显示同一锁屏主题。可在任一屏幕切换主题或完成解锁，所有屏幕同步淡出。
+- Immersive mode is a kiosk-style takeover: its overlay joins every Space, the menu bar and Dock are hidden, and app switching/force quit are disabled while the ritual is frontmost. Exit with `⇧⌘F` or `⌘Q`. Note that an unbundled `swift run` binary is not allowed to become the frontmost app on recent macOS, so full coverage requires the bundled app from `sh Scripts/build-app.sh`. / 沉浸模式是 kiosk 式接管：浮层会加入所有工作区，同时隐藏菜单栏与程序坞，并在仪式位于最前时禁用应用切换与强制退出；可用 `⇧⌘F` 或 `⌘Q` 退出。注意 macOS 不允许未打包的 `swift run` 二进制成为最前应用，完整覆盖效果需使用 `sh Scripts/build-app.sh` 打包后的应用。
 
 ## Verification / 验证
 
@@ -135,6 +136,6 @@ codesign -d -r- .build/Threshold.app
 
 ## System lock integration / 系统锁屏衔接
 
-Apple's public APIs do not provide a supported way for a third-party app to replace the password or Touch ID lock interface. The immersive mode therefore hardens the app itself (kiosk presentation options, edge-to-edge coverage, blanked secondary displays) instead of intercepting system authentication. While the ritual is up it also holds an `IOPMAssertion` and periodically declares user activity, so the system screen saver / display sleep cannot fire the real loginwindow underneath it. A later release can provide the passive animation as a `.saver` module and ask macOS to perform the real lock; the interactive ritual remains an app experience before or after that secure boundary.
+Apple's public APIs do not provide a supported way for a third-party app to replace the password or Touch ID lock interface. The immersive mode therefore hardens the app itself (kiosk presentation options, edge-to-edge coverage on every display) instead of intercepting system authentication. While the ritual is up it also holds an `IOPMAssertion` and periodically declares user activity, so the system screen saver / display sleep cannot fire the real loginwindow underneath it. A later release can provide the passive animation as a `.saver` module and ask macOS to perform the real lock; the interactive ritual remains an app experience before or after that secure boundary.
 
-Apple 公开 API 不支持第三方应用替换密码或 Touch ID 锁屏界面。因此沉浸模式改为加固应用自身（kiosk 展示选项、无死角落满屏、副屏遮盖），而不拦截系统认证。仪式覆盖期间还会持有 `IOPMAssertion` 并周期性声明用户活动，避免系统屏保/显示器休眠在其下方触发真正的登录窗口。后续版本可以把被动动画封装为 `.saver` 模块，并交由 macOS 执行真实锁定；互动仪式仍作为系统安全边界之前或之后的应用体验。
+Apple 公开 API 不支持第三方应用替换密码或 Touch ID 锁屏界面。因此沉浸模式改为加固应用自身（kiosk 展示选项、全屏覆盖每台显示器），而不拦截系统认证。仪式覆盖期间还会持有 `IOPMAssertion` 并周期性声明用户活动，避免系统屏保/显示器休眠在其下方触发真正的登录窗口。后续版本可以把被动动画封装为 `.saver` 模块，并交由 macOS 执行真实锁定；互动仪式仍作为系统安全边界之前或之后的应用体验。

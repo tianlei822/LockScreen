@@ -5,6 +5,47 @@ import XCTest
 
 final class SolarFrameTests: XCTestCase {
   @MainActor
+  func testPlanetNameOnlyAppearsInHoverDetail() throws {
+    let size = CGSize(width: 1280, height: 800)
+    let center = CGPoint(x: 640, y: 448)
+    let pointer = CGPoint(x: 743, y: 446)
+    let canvas = SolarOrbitCanvas(time: 0, center: center, planetDepth: .inFrontOfSun)
+    let later = SolarOrbitCanvas(time: 4, center: center, planetDepth: .inFrontOfSun)
+    XCTAssertEqual(canvas.planet(at: pointer, size: size), "Mercury")
+    XCTAssertNil(later.planet(at: pointer, size: size))
+
+    func frame(_ focus: String?) throws -> NSBitmapImageRep {
+      var layer = canvas
+      layer.focus = focus
+      let renderer = ImageRenderer(content: layer.frame(width: size.width, height: size.height))
+      return NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+    }
+
+    func hasText(_ image: NSBitmapImageRep, around point: CGPoint) -> Bool {
+      for y in (Int(point.y) - 6)...(Int(point.y) + 6) {
+        for x in (Int(point.x) - 28)...(Int(point.x) + 28) {
+          if let color = image.colorAt(x: x, y: y),
+            color.alphaComponent > 0.4, color.brightnessComponent > 0.7
+          {
+            return true
+          }
+        }
+      }
+      return false
+    }
+
+    // At t = 0 Mercury has no moons or rings in either caption area.
+    let orbit = CGPoint(x: 743, y: 475)
+    let detail = CGPoint(x: 301, y: 317)
+    let idle = try frame(nil)
+    let hovered = try frame(canvas.planet(at: pointer, size: size))
+    XCTAssertFalse(hasText(idle, around: orbit))
+    XCTAssertFalse(hasText(idle, around: detail))
+    XCTAssertFalse(hasText(hovered, around: orbit))
+    XCTAssertTrue(hasText(hovered, around: detail))
+  }
+
+  @MainActor
   func testSlowRotationsAndCloudsAdvanceAtDisplayCadence() throws {
     for (name, speed) in [
       ("Venus", -0.12), ("Mercury", 0.24), ("Earth", 0.32), ("Mars", 1.28), ("Jupiter", 2.1),

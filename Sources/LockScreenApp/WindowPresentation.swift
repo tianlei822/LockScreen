@@ -27,14 +27,14 @@ enum WindowPresentation {
     .canJoinAllSpaces, .canJoinAllApplications, .fullScreenAuxiliary, .stationary, .ignoresCycle,
   ]
 
-  private static var screenCovers: [NSWindow] = []
+  private static var secondaryPanels: [NSPanel] = []
   private static var ritualWindow: NSWindow?
   private static var coverageReassertionTask: Task<Void, Never>?
   private static let renderActivity = RitualRenderActivity()
 
-  /// The ritual window, as opposed to a secondary-display cover.
+  /// The panel retained for windowed mode and the next presentation.
   static func mainRitualWindow() -> NSWindow? {
-    ritualWindow ?? NSApp.windows.first { !screenCovers.contains($0) }
+    ritualWindow ?? NSApp.windows.first
   }
 
   static func toggle(_ window: NSWindow?) {
@@ -55,7 +55,7 @@ enum WindowPresentation {
     // overlay join other Spaces without activating and moving its owning app.
     // Source: https://developer.apple.com/documentation/appkit/nswindow/stylemask-swift.struct/nonactivatingpanel
     NSApp.setActivationPolicy(.accessory)
-    let window = dedicatedRitualWindow(from: sourceWindow)
+    let window = dedicatedRitualWindow(from: sourceWindow, frame: screen.frame)
 
     renderActivity.present()
     restoreWindowOpacity(window)
@@ -63,6 +63,7 @@ enum WindowPresentation {
     configureForImmersivePresentation(window)
     setWindowButtonsHidden(true, in: window)
 
+    window.setFrame(screen.frame, display: false)
     window.orderFrontRegardless()
     window.makeKey()
     NSApp.presentationOptions = kioskOptions
@@ -73,7 +74,7 @@ enum WindowPresentation {
     window.setFrame(screen.frame, display: true)
 
     IdleSuppression.begin()
-    coverSecondaryScreens(except: screen)
+    presentSecondaryPanels(except: screen)
     scheduleCoverageReassertion()
   }
 
@@ -85,7 +86,7 @@ enum WindowPresentation {
     guard !NSApp.isHidden,
       let window = mainRitualWindow(),
       isImmersive(window),
-      let screen = window.screen
+      let screen = window.screen ?? NSScreen.main
     else { return }
 
     NSApp.presentationOptions = kioskOptions
@@ -97,29 +98,21 @@ enum WindowPresentation {
       window.setFrame(target, display: true)
     }
     window.orderFrontRegardless()
-    window.makeKey()
+    presentSecondaryPanels(except: screen)
+    if !secondaryPanels.contains(where: { $0.isKeyWindow }) {
+      window.makeKey()
+    }
   }
 
-  /// Re-blank secondary displays after a display is (dis)connected mid-session.
-  static func refreshScreenCovers() {
-    reassertCoverage()
-    scheduleCoverageReassertion()
-  }
-
-  private static func reassertCoverage() {
-    guard let window = mainRitualWindow(),
-      isImmersive(window),
-      let screen = window.screen
-    else { return }
-
+  static func refreshDisplays() {
     reassertKiosk()
-    coverSecondaryScreens(except: screen)
+    scheduleCoverageReassertion()
   }
 
   /// Background mode: after a completed ritual, re-seal and lurk until summoned again.
   static func retreatToBackground(_ window: NSWindow?) {
     coverageReassertionTask?.cancel()
-    dismissScreenCovers()
+    dismissSecondaryPanels()
     NSApp.presentationOptions = []
     IdleSuppression.end()
     renderActivity.retreat()
@@ -134,17 +127,24 @@ enum WindowPresentation {
 
   static func fadeOut(_ window: NSWindow?) async {
     guard let window else { return }
+    await fadeOut([window] + secondaryPanels)
+  }
 
+  static func fadeOut(_ windows: [NSWindow]) async {
     await NSAnimationContext.runAnimationGroup { context in
       context.duration = 0.28
       context.allowsImplicitAnimation = true
-      window.animator().alphaValue = 0
+      for window in windows {
+        window.animator().alphaValue = 0
+      }
     }
 
     // AppKit finishes its animation even when the ritual task is cancelled.
-    // A reset must leave the new sealed ritual visible in this same window.
+    // A reset must leave the new sealed ritual visible on every display.
     if Task.isCancelled {
-      restoreWindowOpacity(window)
+      for window in windows {
+        restoreWindowOpacity(window)
+      }
     }
   }
 
@@ -159,7 +159,7 @@ enum WindowPresentation {
     restoreWindowOpacity(window)
 
     coverageReassertionTask?.cancel()
-    dismissScreenCovers()
+    dismissSecondaryPanels()
     NSApp.presentationOptions = []
     IdleSuppression.end()
 
@@ -203,7 +203,7 @@ enum WindowPresentation {
       await runCoverageReassertions(
         delays: [150, 350, 700, 2_000].map { .milliseconds($0) },
         sleep: { try await Task.sleep(for: $0) },
-        refreshCoverage: { reassertCoverage() }
+        refreshCoverage: { reassertKiosk() }
       )
     }
   }
@@ -226,25 +226,15 @@ enum WindowPresentation {
   /// SwiftUI owns the WindowGroup style and can restore its title bar after a
   /// kiosk or login-session transition. Keep that scene window hidden and
   /// render the ritual in a dedicated nonactivating AppKit panel instead.
-  private static func dedicatedRitualWindow(from sourceWindow: NSWindow) -> NSWindow {
+  private static func dedicatedRitualWindow(
+    from sourceWindow: NSWindow, frame: NSRect
+  ) -> NSWindow {
     if let ritualWindow {
       return ritualWindow
     }
 
-    let frame = sourceWindow.screen?.frame ?? NSScreen.main?.frame ?? sourceWindow.frame
     let window = makeRitualPanel(contentRect: frame)
-    window.title = ProductMetadata.displayName
-    window.backgroundColor = .black
-    window.isOpaque = true
-    window.hasShadow = false
-    window.isReleasedWhenClosed = false
     window.delegate = sourceWindow.delegate
-
-    let hostingView = NSHostingView(
-      rootView: HostedRitualView(activity: renderActivity)
-    )
-    hostingView.autoresizingMask = [.width, .height]
-    window.contentView = hostingView
 
     sourceWindow.orderOut(nil)
     ritualWindow = window
@@ -259,6 +249,15 @@ enum WindowPresentation {
       defer: false
     )
     configureForImmersivePresentation(panel)
+    panel.title = ProductMetadata.displayName
+    panel.backgroundColor = .black
+    panel.isOpaque = true
+    panel.isReleasedWhenClosed = false
+
+    let hostingView = NSHostingView(rootView: HostedRitualView(activity: renderActivity))
+    hostingView.sizingOptions = []
+    hostingView.autoresizingMask = [.width, .height]
+    panel.contentView = hostingView
     return panel
   }
 
@@ -269,22 +268,9 @@ enum WindowPresentation {
     frames.firstIndex { $0.contains(pointerLocation) }
   }
 
-  static func makeScreenCover(contentRect: NSRect) -> NSPanel {
-    let panel = NSPanel(
-      contentRect: contentRect,
-      styleMask: [.borderless, .nonactivatingPanel],
-      backing: .buffered,
-      defer: false
-    )
-    configureForImmersivePresentation(panel)
-    panel.backgroundColor = .black
-    panel.isOpaque = true
-    panel.contentView = NSHostingView(rootView: Color.black)
-    return panel
-  }
-
   static func configureForImmersivePresentation(_ window: NSWindow) {
     window.styleMask = [.borderless, .nonactivatingPanel]
+    window.minSize = .zero
     if let panel = window as? NSPanel {
       panel.isFloatingPanel = true
       panel.hidesOnDeactivate = false
@@ -295,21 +281,31 @@ enum WindowPresentation {
     window.hasShadow = false
   }
 
-  private static func coverSecondaryScreens(except covered: NSScreen) {
-    dismissScreenCovers()
-
-    for screen in NSScreen.screens where screen != covered {
-      let cover = makeScreenCover(contentRect: screen.frame)
-      cover.orderFrontRegardless()
-      screenCovers.append(cover)
+  private static func presentSecondaryPanels(except primary: NSScreen) {
+    let frames = NSScreen.screens.filter { $0 != primary }.map(\.frame)
+    secondaryPanels = panels(for: frames, reusing: secondaryPanels)
+    for panel in secondaryPanels {
+      panel.orderFrontRegardless()
     }
   }
 
-  private static func dismissScreenCovers() {
-    for cover in screenCovers {
-      cover.close()
+  // Reassertions during wake and Space changes must preserve SwiftUI view state.
+  static func panels(for frames: [NSRect], reusing existing: [NSPanel]) -> [NSPanel] {
+    for panel in existing.dropFirst(frames.count) {
+      panel.orderOut(nil)
+      panel.contentView = nil
     }
-    screenCovers.removeAll()
+    return frames.enumerated().map { index, frame in
+      let panel = index < existing.count ? existing[index] : makeRitualPanel(contentRect: frame)
+      if panel.frame != frame {
+        panel.setFrame(frame, display: true)
+      }
+      return panel
+    }
+  }
+
+  private static func dismissSecondaryPanels() {
+    secondaryPanels = panels(for: [], reusing: secondaryPanels)
   }
 
   static func isImmersive(_ window: NSWindow) -> Bool {

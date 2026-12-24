@@ -15,12 +15,8 @@ struct LockScreenApp: App {
           .frame(minWidth: 900, minHeight: 640)
           .accessibilityHidden(true)
       } else {
-        LockScreenView(
-          initialTheme: AppConfiguration.initialTheme,
-          vaultPasscode: AppConfiguration.vaultPasscode,
-          backgroundMode: false
-        )
-        .frame(minWidth: 900, minHeight: 640)
+        WindowedRitualView()
+          .frame(minWidth: 900, minHeight: 640)
       }
     }
     .defaultSize(width: 1180, height: 780)
@@ -29,8 +25,28 @@ struct LockScreenApp: App {
   }
 }
 
+private struct WindowedRitualView: View {
+  @StateObject private var coordinator = RitualCoordinator(
+    initialTheme: AppConfiguration.initialTheme,
+    vaultPasscode: AppConfiguration.vaultPasscode
+  )
+
+  var body: some View {
+    LockScreenView(coordinator: coordinator)
+      .onDisappear {
+        coordinator.cancel()
+      }
+  }
+}
+
 @MainActor
 final class RitualRenderActivity: ObservableObject {
+  // Each display has its own view, but the unlock task belongs to the session.
+  let coordinator = RitualCoordinator(
+    initialTheme: AppConfiguration.initialTheme,
+    vaultPasscode: AppConfiguration.vaultPasscode,
+    backgroundMode: AppConfiguration.backgroundMode
+  )
   @Published private(set) var state = RitualRenderState()
 
   func present() {
@@ -48,11 +64,7 @@ struct HostedRitualView: View {
   @ObservedObject var activity: RitualRenderActivity
 
   var body: some View {
-    LockScreenView(
-      initialTheme: AppConfiguration.initialTheme,
-      vaultPasscode: AppConfiguration.vaultPasscode,
-      backgroundMode: AppConfiguration.backgroundMode
-    )
-    .environment(\.ritualAnimationsPaused, activity.state.pausesAnimations)
+    LockScreenView(coordinator: activity.coordinator)
+      .environment(\.ritualAnimationsPaused, activity.state.pausesAnimations)
   }
 }

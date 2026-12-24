@@ -114,7 +114,8 @@ final class RitualArtworkTests: XCTestCase {
     // AppKit hosting also captures the native SecureField and focus bindings.
     for theme in DoorTheme.allCases {
       let host = NSHostingView(
-        rootView: LockScreenView(initialTheme: theme).environment(\.colorScheme, .dark))
+        rootView: LockScreenView(coordinator: RitualCoordinator(initialTheme: theme))
+          .environment(\.colorScheme, .dark))
       let window = NSWindow(
         contentRect: CGRect(x: 0, y: 0, width: 1280, height: 800), styleMask: .borderless,
         backing: .buffered, defer: false)

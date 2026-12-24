@@ -73,7 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       queue: .main
     ) { _ in
       Task { @MainActor in
-        WindowPresentation.refreshScreenCovers()
+        WindowPresentation.refreshDisplays()
       }
     }
 
@@ -83,7 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       workspaceObservers.append(
         workspaceCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
           Task { @MainActor [weak self] in
-            WindowPresentation.refreshScreenCovers()
+            WindowPresentation.refreshDisplays()
             if recoversHotKey {
               self?.recoverGlobalHotKeyRegistration()
             }

@@ -7,7 +7,7 @@ struct SolarSystemArtwork: View {
   @Environment(\.ritualAnimationsPaused) private var ritualAnimationsPaused
   @Environment(\.ritualMotionReduced) private var ritualMotionReduced
   @State private var exitStartedAt: Date?
-  @State private var focus: String?
+  @State private var hoverLocation: CGPoint?
 
   var body: some View {
     GeometryReader { proxy in
@@ -33,16 +33,19 @@ struct SolarSystemArtwork: View {
             max(0, exitStartedAt.map { timeline.date.timeIntervalSince($0) / 1.35 } ?? 0)
           )
 
+          // A planet can orbit out from under a stationary pointer.
+          let focus = hoverLocation.flatMap { point in
+            SolarOrbitCanvas(time: time, center: center, planetDepth: .inFrontOfSun)
+              .planet(at: point, size: size)
+          }
           orbitScene(size: size, time: time, exitProgress: exitProgress, focus: focus)
             .contentShape(Rectangle())
             .onContinuousHover { phase in
               switch phase {
               case .active(let point):
-                let foreground = SolarOrbitCanvas(
-                  time: time, center: center, planetDepth: .inFrontOfSun)
-                focus = isActivated ? nil : foreground.planet(at: point, size: size)
+                hoverLocation = isActivated ? nil : point
               case .ended:
-                focus = nil
+                hoverLocation = nil
               }
             }
         }
@@ -81,7 +84,7 @@ struct SolarSystemArtwork: View {
       )
     }
     .onChange(of: isActivated) { _, activated in
-      focus = nil
+      hoverLocation = nil
       exitStartedAt = activated ? Date() : nil
     }
     .animation(.easeOut(duration: ritualMotionReduced ? 0.18 : 0.28), value: isActivated)

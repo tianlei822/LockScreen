@@ -42,11 +42,10 @@ struct SolarOrbitCanvas: View {
         drawBelts(context: context, size: size)
       }
       drawPlanets(context: context, size: size, depth: planetDepth)
-      if planetDepth == .inFrontOfSun {
-        drawLabels(context: context, size: size)
-        if let planet = SolarPlanet.all.first(where: { $0.name == focus }) {
-          drawDetail(context: context, planet: planet, size: size)
-        }
+      if planetDepth == .inFrontOfSun, let focus,
+        let planet = SolarPlanet.all.first(where: { $0.name == focus })
+      {
+        drawDetail(context: context, planet: planet, size: size)
       }
     }
   }
@@ -523,43 +522,6 @@ struct SolarOrbitCanvas: View {
       radius: radius,
       depth: .inFrontOfPlanet
     )
-  }
-
-  /// Keep labels off the sun, other planets and one another during conjunctions.
-  private func drawLabels(context: GraphicsContext, size: CGSize) {
-    let unit = min(size.width, size.height)
-    let bounds = CGRect(origin: .zero, size: size)
-    let discs = SolarPlanet.all.map { planet in
-      let point = orbitPoint(radius: unit * planet.orbit, angle: time * planet.speed + planet.phase)
-      let r = planet.displayRadius(unit: unit)
-      return CGRect(x: point.x - r, y: point.y - r, width: 2 * r, height: 2 * r)
-    }
-    let sun = unit * 0.085
-    var occupied =
-      discs + [CGRect(x: center.x - sun, y: center.y - sun, width: 2 * sun, height: 2 * sun)]
-    for (planet, disc) in zip(SolarPlanet.all, discs) {
-      let label = context.resolve(
-        Text(planet.label)
-          .font(
-            .system(size: min(12, max(9, unit * 0.011)), weight: .semibold, design: .monospaced)
-          )
-          .foregroundStyle(Color.white.opacity(0.76)))
-      let extent = label.measure(in: size)
-      let clearance = disc.height * (planet.ring == .uranus ? 0.98 : 0.6) + 11
-      for side: CGFloat in [1, -1] {
-        let point = CGPoint(x: disc.midX, y: disc.midY + clearance * side)
-        let box = CGRect(
-          x: point.x - extent.width / 2, y: point.y - extent.height / 2,
-          width: extent.width, height: extent.height
-        ).insetBy(dx: -3, dy: -2)
-        guard bounds.contains(box), !occupied.contains(where: { $0.intersects(box) }) else {
-          continue
-        }
-        context.draw(label, at: point)
-        occupied.append(box)
-        break
-      }
-    }
   }
 
   private func drawAtmosphere(
