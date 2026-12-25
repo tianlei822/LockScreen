@@ -7,7 +7,33 @@ import XCTest
 
 final class RitualArtworkTests: XCTestCase {
   @MainActor
+  func testArtworkIsReusedUntilSceneChangesOrRetreats() throws {
+    let activity = RitualRenderActivity()
+    activity.present()
+    let coordinator = RitualCoordinator()
+    func sun() throws -> CGImage {
+      try XCTUnwrap(SolarPlanetTextureRenderer.image(name: "Sun", spin: 0, light: SIMD3(0, 0, 1)))
+    }
+    let frame = try sun()
+    XCTAssertTrue(try sun() === frame)
+    coordinator.selectTheme(.formation)
+    XCTAssertFalse(try sun() === frame)
+    let halo = try XCTUnwrap(RitualArtwork.haloFire.image)
+    XCTAssertTrue(RitualArtwork.haloFire.image === halo)
+    coordinator.selectFormationTrajectory(.infinity)
+    XCTAssertFalse(RitualArtwork.haloFire.image === halo)
+    let jade = try XCTUnwrap(RitualArtwork.bagua.image)
+    activity.retreat()
+    XCTAssertFalse(RitualArtwork.bagua.image === jade)
+    RitualArtwork.releaseCaches()
+  }
+
+  @MainActor
   func testEveryPaintingDecodesAndEachElementHasItsOwnSquareArtwork() throws {
+    let resources = try XCTUnwrap(
+      Bundle.module.urls(forResourcesWithExtension: "png", subdirectory: nil))
+    let bundled = Set(resources.map { $0.deletingPathExtension().lastPathComponent })
+    XCTAssertEqual(bundled, Set(RitualArtwork.allCases.map(\.rawValue)))
     for artwork in RitualArtwork.allCases {
       let image = try XCTUnwrap(artwork.image, artwork.rawValue)
       XCTAssertTrue(image.isValid)
@@ -28,22 +54,6 @@ final class RitualArtworkTests: XCTestCase {
     for artwork in phases {
       let size = try XCTUnwrap(artwork.image?.size)
       XCTAssertEqual(size.width, size.height)
-    }
-  }
-
-  @MainActor
-  func testBoatRemainsInsideNarrowAndPanoramicViewports() throws {
-    let image = try XCTUnwrap(RitualArtwork.landscape.image)
-    for size in [CGSize(width: 900, height: 1200), CGSize(width: 2560, height: 720)] {
-      let viewport = InkLandscapeViewport(canvasSize: size, imageSize: image.size)
-      let boat = viewport.rect(for: InkLandscapeBoatInteraction.normalizedTarget)
-      let bounds = CGRect(origin: .zero, size: size).insetBy(dx: -0.01, dy: -0.01)
-      XCTAssertTrue(bounds.contains(boat))
-      for tick in 0..<120 {
-        let pose = BoatPose(time: Double(tick) * 0.1)
-        XCTAssertTrue(bounds.contains(viewport.rect(for: pose.target)))
-        XCTAssertTrue(pose.target.contains(CGPoint(x: pose.x / 1672, y: (pose.y - 30) / 941)))
-      }
     }
   }
 
@@ -147,7 +157,7 @@ final class RitualArtworkTests: XCTestCase {
       let time = (Double(element.rawValue) + 0.4) * FivePhaseCycleState.stageDuration
       try render(
         FormationDoorArtwork(energy: 0, isActivated: false, trajectory: .circle)
-          .scene(time: time), element.artwork.rawValue)
+          .scene(time: time), element == .fire ? "PhaseFire" : element.artwork.rawValue)
     }
   }
 
@@ -170,7 +180,7 @@ final class RitualArtworkTests: XCTestCase {
   func testSolarFrames() throws {
     let size = CGSize(width: 1440, height: 900)
     let artwork = SolarSystemArtwork(isActivated: false, onActivate: {})
-    try exportFrames(key: "THRESHOLD_SOLAR_FRAMES", duration: 6, fps: 60) { t in
+    func frame(_ t: Double) throws -> CGImage {
       let scene = ZStack {
         RitualArtwork.stars.background(size: size)
         artwork.orbitScene(size: size, time: 2 + t, exitProgress: 0, focus: "Jupiter")
@@ -178,6 +188,8 @@ final class RitualArtworkTests: XCTestCase {
       return try XCTUnwrap(
         ImageRenderer(content: scene.frame(width: size.width, height: size.height)).cgImage)
     }
+    XCTAssertNotEqual(try frame(0).dataProvider?.data, try frame(1 / 60).dataProvider?.data)
+    try exportFrames(key: "THRESHOLD_SOLAR_FRAMES", duration: 6, fps: 60, frame: frame)
   }
 
   @MainActor

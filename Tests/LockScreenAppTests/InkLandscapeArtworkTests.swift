@@ -3,23 +3,23 @@ import XCTest
 @testable import LockScreenApp
 
 final class InkLandscapeArtworkTests: XCTestCase {
-  func testBoatHoverTargetFollowsTheVisibleBoatInsteadOfTheCenterOfThePainting() {
-    let target = InkLandscapeBoatInteraction.normalizedTarget
-
-    XCTAssertFalse(target.contains(CGPoint(x: 0.55, y: 0.75)))
-    XCTAssertTrue(target.contains(CGPoint(x: 0.75, y: 0.85)))
-  }
-
-  func testWideCompositionKeepsTheEntireFishingBoatVisible() {
-    let canvasSize = CGSize(width: 1_836, height: 768)
-    let viewport = InkLandscapeViewport(
-      canvasSize: canvasSize,
-      imageSize: CGSize(width: 1_672, height: 941)
-    )
-
-    let fishingBoatBounds = viewport.rect(for: InkLandscapeBoatInteraction.normalizedTarget)
-
-    XCTAssertLessThanOrEqual(fishingBoatBounds.maxY, canvasSize.height)
-    XCTAssertGreaterThan(fishingBoatBounds.minY, canvasSize.height * 0.64)
+  @MainActor
+  func testBoatRemainsInsideNarrowAndPanoramicViewports() throws {
+    let image = try XCTUnwrap(RitualArtwork.emptyScroll.image)
+    for size in [
+      CGSize(width: 900, height: 1200), CGSize(width: 1836, height: 768),
+      CGSize(width: 2560, height: 720),
+    ] {
+      let viewport = InkLandscapeViewport(canvasSize: size, imageSize: image.size)
+      let boat = viewport.rect(for: BoatPose.travelBounds)
+      let bounds = CGRect(origin: .zero, size: size).insetBy(dx: -0.01, dy: -0.01)
+      XCTAssertTrue(bounds.contains(boat))
+      for tick in 0..<120 {
+        let pose = BoatPose(time: Double(tick) * 0.1)
+        XCTAssertFalse(pose.target.contains(CGPoint(x: 0.55, y: 0.75)))
+        XCTAssertTrue(bounds.contains(viewport.rect(for: pose.target)))
+        XCTAssertTrue(pose.target.contains(CGPoint(x: pose.x / 1672, y: (pose.y - 30) / 941)))
+      }
+    }
   }
 }

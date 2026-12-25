@@ -83,7 +83,9 @@ final class SolarFrameTests: XCTestCase {
   // Opt in explicitly. Results include SwiftUI offscreen compositing, not display refresh.
   @MainActor
   func testProfile() throws {
-    guard ProcessInfo.processInfo.environment["SOLAR_PROFILE"] != nil else { return }
+    try XCTSkipUnless(
+      ProcessInfo.processInfo.environment["SOLAR_PROFILE"] != nil,
+      "Set SOLAR_PROFILE to benchmark rendering.")
     let size = CGSize(width: 1440, height: 900)
     let center = CGPoint(x: 720, y: 504)
     func measureFrames(_ label: String, _ draw: (Double) throws -> Void) throws {

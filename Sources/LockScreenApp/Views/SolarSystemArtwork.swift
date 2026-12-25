@@ -342,58 +342,10 @@ private struct SolarGranulationCanvas: View {
   var body: some View {
     Canvas(opaque: false, rendersAsynchronously: SolarOrbitRenderPolicy.rendersAsynchronously) {
       context, size in
-      let radius = min(size.width, size.height) * 0.5
-      let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
-
       if let image = SolarPlanetTextureRenderer.image(
         name: "Sun", spin: time * 0.045, light: SIMD3(0, 0, 1), diameter: size.width
       ) {
         context.draw(Image(decorative: image, scale: 1), in: CGRect(origin: .zero, size: size))
-        return
-      }
-
-      for index in 0..<58 {
-        let seed = Double(index + 1)
-        let angle = detailHash(seed * 4.13) * 2 * Double.pi + time * 0.018
-        let distance = sqrt(detailHash(seed * 7.71)) * radius * 0.86
-        let point = CGPoint(
-          x: center.x + cos(angle) * distance,
-          y: center.y + sin(angle) * distance
-        )
-        let width = radius * (0.045 + detailHash(seed * 11.9) * 0.1)
-        let height = width * (0.4 + detailHash(seed * 2.3) * 0.45)
-        let shimmer = 0.5 + 0.5 * sin(time * 0.8 + seed * 1.7)
-        context.fill(
-          Path(
-            ellipseIn: CGRect(
-              x: point.x - width * 0.5,
-              y: point.y - height * 0.5,
-              width: width,
-              height: height
-            )
-          ),
-          with: .color(Color.yellow.opacity(0.08 + shimmer * 0.12))
-        )
-      }
-
-      for index in 0..<3 {
-        let drift = sin(time * 0.12 + Double(index) * 2.1) * radius * 0.08
-        let spotRadius = radius * (0.05 + CGFloat(index) * 0.012)
-        let point = CGPoint(
-          x: center.x + radius * (-0.28 + CGFloat(index) * 0.29) + drift,
-          y: center.y + radius * (index.isMultiple(of: 2) ? 0.18 : -0.23)
-        )
-        context.fill(
-          Path(
-            ellipseIn: CGRect(
-              x: point.x - spotRadius,
-              y: point.y - spotRadius * 0.52,
-              width: spotRadius * 2,
-              height: spotRadius * 1.04
-            )
-          ),
-          with: .color(Color(red: 0.35, green: 0.06, blue: 0.015).opacity(0.42))
-        )
       }
     }
   }

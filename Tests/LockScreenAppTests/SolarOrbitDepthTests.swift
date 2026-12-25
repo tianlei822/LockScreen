@@ -22,20 +22,4 @@ final class SolarOrbitDepthTests: XCTestCase {
   func testSatelliteOnUpperFarSideRendersBehindItsPlanet() {
     XCTAssertEqual(SolarSatelliteDepth(angle: .pi * 1.5), .behindPlanet)
   }
-
-  func testEarthRotationMovesContinentsInOneDirection() {
-    let quarterTurn = SolarEarthRotation.horizontalOffset(spin: .pi / 2, width: 100)
-    let halfTurn = SolarEarthRotation.horizontalOffset(spin: .pi, width: 100)
-
-    XCTAssertEqual(quarterTurn, -25, accuracy: 0.001)
-    XCTAssertEqual(halfTurn, -50, accuracy: 0.001)
-  }
-
-  func testEarthRotationWrapsWithoutReversingDirection() {
-    XCTAssertEqual(
-      SolarEarthRotation.horizontalOffset(spin: 2 * .pi, width: 100),
-      0,
-      accuracy: 0.001
-    )
-  }
 }

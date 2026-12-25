@@ -14,15 +14,6 @@ enum SolarSatelliteDepth: Equatable {
   }
 }
 
-enum SolarEarthRotation {
-  static func horizontalOffset(spin: Double, width: CGFloat) -> CGFloat {
-    let fullTurn = 2 * Double.pi
-    var wrappedSpin = spin.truncatingRemainder(dividingBy: fullTurn)
-    if wrappedSpin < 0 { wrappedSpin += fullTurn }
-    return -CGFloat(wrappedSpin / fullTurn) * width
-  }
-}
-
 struct SolarOrbitCanvas: View {
   let time: TimeInterval
   let center: CGPoint
@@ -498,11 +489,6 @@ struct SolarOrbitCanvas: View {
       cloudDrift: time * 0.003, diameter: planet.name == focus ? 192 : radius * 2
     ) {
       surface.draw(Image(decorative: image, scale: 1), in: planetRect)
-    } else {
-      drawSurfaceDetails(
-        context: &surface, planet: planet, rect: planetRect,
-        spin: time * planet.spinSpeed + planet.phase
-      )
     }
     context.stroke(
       Path(ellipseIn: planetRect.insetBy(dx: 0.4, dy: 0.4)),
@@ -542,396 +528,6 @@ struct SolarOrbitCanvas: View {
       Path(ellipseIn: rect.insetBy(dx: -0.7, dy: -0.7)),
       with: .color(atmosphere.opacity(0.28)),
       lineWidth: max(0.4, radius * 0.025)
-    )
-  }
-
-  private func drawSurfaceDetails(
-    context: inout GraphicsContext,
-    planet: SolarPlanet,
-    rect: CGRect,
-    spin: Double
-  ) {
-    switch planet.surface {
-    case .rocky:
-      drawCraters(context: &context, rect: rect, tint: planet.shadow, count: 8, seed: 19)
-    case .cloudy:
-      drawBands(
-        context: &context,
-        rect: rect,
-        colors: [planet.highlight.opacity(0.74), .white.opacity(0.32), planet.accent],
-        count: 8,
-        spin: spin,
-        widthScale: 0.07
-      )
-    case .earth:
-      drawEarth(context: &context, rect: rect, spin: spin)
-    case .mars:
-      drawMars(context: &context, rect: rect, spin: spin, planet: planet)
-    case .gas:
-      drawGasGiant(context: &context, rect: rect, spin: spin, planet: planet)
-    case .ice:
-      drawIceGiant(context: &context, rect: rect, spin: spin, planet: planet)
-    }
-  }
-
-  private func drawBands(
-    context: inout GraphicsContext,
-    rect: CGRect,
-    colors: [Color],
-    count: Int,
-    spin: Double,
-    widthScale: CGFloat
-  ) {
-    for index in 0..<count {
-      let progress = CGFloat(index + 1) / CGFloat(count + 1)
-      let y = rect.minY + rect.height * progress
-      let wave = sin(spin * 0.7 + Double(index) * 1.33) * Double(rect.height * 0.035)
-      var band = Path()
-      band.move(to: CGPoint(x: rect.minX - rect.width * 0.1, y: y + wave))
-      band.addCurve(
-        to: CGPoint(x: rect.midX, y: y - wave * 0.7),
-        control1: CGPoint(x: rect.minX + rect.width * 0.18, y: y - wave),
-        control2: CGPoint(x: rect.minX + rect.width * 0.36, y: y + wave * 0.65)
-      )
-      band.addCurve(
-        to: CGPoint(x: rect.maxX + rect.width * 0.1, y: y + wave * 0.4),
-        control1: CGPoint(x: rect.minX + rect.width * 0.68, y: y - wave * 0.9),
-        control2: CGPoint(x: rect.minX + rect.width * 0.86, y: y + wave)
-      )
-      context.stroke(
-        band,
-        with: .color(colors[index % colors.count].opacity(index.isMultiple(of: 2) ? 0.7 : 0.46)),
-        lineWidth: max(0.55, rect.height * widthScale * (index.isMultiple(of: 3) ? 1.35 : 0.78))
-      )
-    }
-  }
-
-  private func drawCraters(
-    context: inout GraphicsContext,
-    rect: CGRect,
-    tint: Color,
-    count: Int,
-    seed: Double
-  ) {
-    for index in 0..<count {
-      let value = Double(index) + seed
-      let x = rect.minX + rect.width * (0.14 + detailHash(value * 3.17) * 0.72)
-      let y = rect.minY + rect.height * (0.14 + detailHash(value * 6.73) * 0.72)
-      let diameter = rect.width * (0.08 + detailHash(value * 9.41) * 0.16)
-      let craterRect = CGRect(
-        x: x - diameter * 0.5,
-        y: y - diameter * 0.36,
-        width: diameter,
-        height: diameter * 0.72
-      )
-      context.fill(Path(ellipseIn: craterRect), with: .color(tint.opacity(0.36)))
-      context.stroke(
-        Path(ellipseIn: craterRect.offsetBy(dx: -diameter * 0.06, dy: -diameter * 0.05)),
-        with: .color(Color.white.opacity(0.18)),
-        lineWidth: max(0.35, rect.width * 0.018)
-      )
-    }
-  }
-
-  private func drawEarth(context: inout GraphicsContext, rect: CGRect, spin: Double) {
-    let land = Color(red: 0.26, green: 0.53, blue: 0.22)
-    let highland = Color(red: 0.55, green: 0.61, blue: 0.28)
-    let coastline = Color(red: 0.66, green: 0.78, blue: 0.39)
-    let rotationOffset = SolarEarthRotation.horizontalOffset(spin: spin, width: rect.width)
-
-    func drawLand(_ path: Path, color: Color = land) {
-      context.fill(path, with: .color(color))
-      context.stroke(
-        path,
-        with: .color(coastline.opacity(0.62)),
-        lineWidth: max(0.28, rect.width * 0.012)
-      )
-    }
-
-    for wrap in -1...2 {
-      let offset = rotationOffset + CGFloat(wrap) * rect.width
-
-      var northAmerica = Path()
-      northAmerica.move(to: point(in: rect, x: 0.08, y: 0.24, dx: offset))
-      northAmerica.addCurve(
-        to: point(in: rect, x: 0.39, y: 0.3, dx: offset),
-        control1: point(in: rect, x: 0.16, y: 0.13, dx: offset),
-        control2: point(in: rect, x: 0.34, y: 0.16, dx: offset)
-      )
-      northAmerica.addCurve(
-        to: point(in: rect, x: 0.29, y: 0.5, dx: offset),
-        control1: point(in: rect, x: 0.42, y: 0.36, dx: offset),
-        control2: point(in: rect, x: 0.32, y: 0.42, dx: offset)
-      )
-      northAmerica.addCurve(
-        to: point(in: rect, x: 0.08, y: 0.24, dx: offset),
-        control1: point(in: rect, x: 0.18, y: 0.51, dx: offset),
-        control2: point(in: rect, x: 0.09, y: 0.39, dx: offset)
-      )
-      drawLand(northAmerica)
-
-      var southAmerica = Path()
-      southAmerica.move(to: point(in: rect, x: 0.29, y: 0.46, dx: offset))
-      southAmerica.addCurve(
-        to: point(in: rect, x: 0.37, y: 0.69, dx: offset),
-        control1: point(in: rect, x: 0.42, y: 0.5, dx: offset),
-        control2: point(in: rect, x: 0.42, y: 0.58, dx: offset)
-      )
-      southAmerica.addCurve(
-        to: point(in: rect, x: 0.28, y: 0.9, dx: offset),
-        control1: point(in: rect, x: 0.34, y: 0.78, dx: offset),
-        control2: point(in: rect, x: 0.3, y: 0.86, dx: offset)
-      )
-      southAmerica.addCurve(
-        to: point(in: rect, x: 0.29, y: 0.46, dx: offset),
-        control1: point(in: rect, x: 0.19, y: 0.73, dx: offset),
-        control2: point(in: rect, x: 0.2, y: 0.55, dx: offset)
-      )
-      drawLand(southAmerica, color: Color(red: 0.22, green: 0.49, blue: 0.2))
-
-      var eurasia = Path()
-      eurasia.move(to: point(in: rect, x: 0.47, y: 0.27, dx: offset))
-      eurasia.addCurve(
-        to: point(in: rect, x: 0.94, y: 0.34, dx: offset),
-        control1: point(in: rect, x: 0.63, y: 0.12, dx: offset),
-        control2: point(in: rect, x: 0.88, y: 0.18, dx: offset)
-      )
-      eurasia.addCurve(
-        to: point(in: rect, x: 0.67, y: 0.49, dx: offset),
-        control1: point(in: rect, x: 0.88, y: 0.47, dx: offset),
-        control2: point(in: rect, x: 0.76, y: 0.4, dx: offset)
-      )
-      eurasia.addCurve(
-        to: point(in: rect, x: 0.47, y: 0.27, dx: offset),
-        control1: point(in: rect, x: 0.58, y: 0.54, dx: offset),
-        control2: point(in: rect, x: 0.43, y: 0.4, dx: offset)
-      )
-      drawLand(eurasia, color: highland)
-
-      var africa = Path()
-      africa.move(to: point(in: rect, x: 0.56, y: 0.43, dx: offset))
-      africa.addCurve(
-        to: point(in: rect, x: 0.75, y: 0.5, dx: offset),
-        control1: point(in: rect, x: 0.66, y: 0.4, dx: offset),
-        control2: point(in: rect, x: 0.74, y: 0.44, dx: offset)
-      )
-      africa.addCurve(
-        to: point(in: rect, x: 0.62, y: 0.79, dx: offset),
-        control1: point(in: rect, x: 0.74, y: 0.64, dx: offset),
-        control2: point(in: rect, x: 0.68, y: 0.74, dx: offset)
-      )
-      africa.addCurve(
-        to: point(in: rect, x: 0.56, y: 0.43, dx: offset),
-        control1: point(in: rect, x: 0.52, y: 0.67, dx: offset),
-        control2: point(in: rect, x: 0.48, y: 0.51, dx: offset)
-      )
-      drawLand(africa, color: Color(red: 0.61, green: 0.55, blue: 0.26))
-
-      var australia = Path()
-      australia.addRoundedRect(
-        in: CGRect(
-          x: rect.minX + rect.width * 0.78 + offset,
-          y: rect.minY + rect.height * 0.66,
-          width: rect.width * 0.17,
-          height: rect.height * 0.12
-        ),
-        cornerSize: CGSize(width: rect.width * 0.05, height: rect.height * 0.04)
-      )
-      drawLand(australia, color: Color(red: 0.55, green: 0.49, blue: 0.23))
-
-      context.fill(
-        Path(
-          ellipseIn: CGRect(
-            x: rect.minX + rect.width * 0.43 + offset,
-            y: rect.minY + rect.height * 0.11,
-            width: rect.width * 0.12,
-            height: rect.height * 0.13
-          )
-        ),
-        with: .color(Color(red: 0.72, green: 0.82, blue: 0.7).opacity(0.92))
-      )
-    }
-
-    let cloudOffset = SolarEarthRotation.horizontalOffset(spin: spin * 1.08, width: rect.width)
-    for wrap in -1...2 {
-      let offset = cloudOffset + CGFloat(wrap) * rect.width
-      for (index, latitude) in [0.3, 0.53, 0.7].enumerated() {
-        var cloud = Path()
-        cloud.move(
-          to: point(
-            in: rect,
-            x: 0.02 + CGFloat(index) * 0.13,
-            y: CGFloat(latitude),
-            dx: offset
-          )
-        )
-        cloud.addCurve(
-          to: point(
-            in: rect,
-            x: 0.56 + CGFloat(index) * 0.11,
-            y: CGFloat(latitude) - 0.025,
-            dx: offset
-          ),
-          control1: point(
-            in: rect,
-            x: 0.19 + CGFloat(index) * 0.12,
-            y: CGFloat(latitude) - 0.07,
-            dx: offset
-          ),
-          control2: point(
-            in: rect,
-            x: 0.4 + CGFloat(index) * 0.1,
-            y: CGFloat(latitude) + 0.06,
-            dx: offset
-          )
-        )
-        context.stroke(
-          cloud,
-          with: .color(Color.white.opacity(index == 1 ? 0.5 : 0.38)),
-          style: StrokeStyle(
-            lineWidth: max(0.42, rect.width * (index == 1 ? 0.035 : 0.025)),
-            lineCap: .round
-          )
-        )
-      }
-    }
-
-    context.fill(
-      Path(
-        ellipseIn: CGRect(
-          x: rect.minX + rect.width * 0.14,
-          y: rect.minY - rect.height * 0.01,
-          width: rect.width * 0.72,
-          height: rect.height * 0.12
-        )
-      ),
-      with: .color(Color.white.opacity(0.78))
-    )
-    context.fill(
-      Path(
-        ellipseIn: CGRect(
-          x: rect.minX + rect.width * 0.17,
-          y: rect.maxY - rect.height * 0.09,
-          width: rect.width * 0.66,
-          height: rect.height * 0.09
-        )
-      ),
-      with: .color(Color.white.opacity(0.52))
-    )
-  }
-
-  private func drawMars(
-    context: inout GraphicsContext,
-    rect: CGRect,
-    spin: Double,
-    planet: SolarPlanet
-  ) {
-    let drift = CGFloat(sin(spin)) * rect.width * 0.12
-    context.fill(
-      Path(
-        ellipseIn: CGRect(
-          x: rect.minX + rect.width * 0.04 + drift,
-          y: rect.minY + rect.height * 0.34,
-          width: rect.width * 0.74,
-          height: rect.height * 0.25
-        )
-      ),
-      with: .color(planet.accent.opacity(0.62))
-    )
-    drawCraters(context: &context, rect: rect, tint: planet.shadow, count: 5, seed: 83)
-    context.fill(
-      Path(
-        ellipseIn: CGRect(
-          x: rect.minX + rect.width * 0.2,
-          y: rect.minY,
-          width: rect.width * 0.6,
-          height: rect.height * 0.13
-        )
-      ),
-      with: .color(Color(red: 0.95, green: 0.84, blue: 0.72).opacity(0.82))
-    )
-  }
-
-  private func drawGasGiant(
-    context: inout GraphicsContext,
-    rect: CGRect,
-    spin: Double,
-    planet: SolarPlanet
-  ) {
-    drawBands(
-      context: &context,
-      rect: rect,
-      colors: [planet.accent, planet.highlight, .white.opacity(0.34), planet.shadow],
-      count: planet.name == "Jupiter" ? 11 : 9,
-      spin: spin,
-      widthScale: planet.name == "Jupiter" ? 0.05 : 0.042
-    )
-
-    guard planet.name == "Jupiter" else { return }
-    let spotX = rect.midX + CGFloat(sin(spin * 0.55)) * rect.width * 0.18
-    let spotRect = CGRect(
-      x: spotX - rect.width * 0.14,
-      y: rect.minY + rect.height * 0.59,
-      width: rect.width * 0.28,
-      height: rect.height * 0.13
-    )
-    context.fill(
-      Path(ellipseIn: spotRect),
-      with: .radialGradient(
-        Gradient(colors: [
-          Color(red: 0.92, green: 0.47, blue: 0.33), Color(red: 0.46, green: 0.16, blue: 0.11),
-        ]),
-        center: CGPoint(x: spotRect.midX - spotRect.width * 0.18, y: spotRect.midY),
-        startRadius: 0,
-        endRadius: spotRect.width * 0.58
-      )
-    )
-    context.stroke(
-      Path(ellipseIn: spotRect.insetBy(dx: -0.5, dy: -0.35)),
-      with: .color(Color.orange.opacity(0.44)),
-      lineWidth: max(0.4, rect.width * 0.018)
-    )
-  }
-
-  private func drawIceGiant(
-    context: inout GraphicsContext,
-    rect: CGRect,
-    spin: Double,
-    planet: SolarPlanet
-  ) {
-    drawBands(
-      context: &context,
-      rect: rect,
-      colors: [planet.highlight.opacity(0.42), planet.accent.opacity(0.52)],
-      count: 7,
-      spin: spin,
-      widthScale: 0.025
-    )
-
-    guard planet.name == "Neptune" else { return }
-    let spotX = rect.midX + CGFloat(sin(spin * 0.7)) * rect.width * 0.18
-    context.fill(
-      Path(
-        ellipseIn: CGRect(
-          x: spotX - rect.width * 0.13,
-          y: rect.minY + rect.height * 0.47,
-          width: rect.width * 0.26,
-          height: rect.height * 0.13
-        )
-      ),
-      with: .color(Color(red: 0.04, green: 0.08, blue: 0.29).opacity(0.72))
-    )
-    var cloud = Path()
-    cloud.move(to: CGPoint(x: rect.minX + rect.width * 0.18, y: rect.minY + rect.height * 0.3))
-    cloud.addCurve(
-      to: CGPoint(x: rect.maxX - rect.width * 0.08, y: rect.minY + rect.height * 0.24),
-      control1: CGPoint(x: rect.midX, y: rect.minY + rect.height * 0.38),
-      control2: CGPoint(x: rect.midX, y: rect.minY + rect.height * 0.16)
-    )
-    context.stroke(
-      cloud,
-      with: .color(Color.white.opacity(0.48)),
-      style: StrokeStyle(lineWidth: max(0.55, rect.width * 0.045), lineCap: .round)
     )
   }
 
@@ -984,7 +580,7 @@ struct SolarOrbitCanvas: View {
     point: CGPoint,
     radius: CGFloat
   ) {
-    for satellite in satellites(for: planet) {
+    for satellite in planet.satellites {
       let orbitRadius = radius * satellite.orbitScale
       context.stroke(
         Path(
@@ -1008,7 +604,7 @@ struct SolarOrbitCanvas: View {
     radius: CGFloat,
     depth: SolarSatelliteDepth
   ) {
-    for satellite in satellites(for: planet) {
+    for satellite in planet.satellites {
       let angle = time * satellite.speed + satellite.phase
       guard SolarSatelliteDepth(angle: angle) == depth else { continue }
 
@@ -1045,8 +641,67 @@ struct SolarOrbitCanvas: View {
     }
   }
 
-  private func satellites(for planet: SolarPlanet) -> [SolarSatellite] {
-    switch planet.name {
+  private func ellipseArcPath(
+    center: CGPoint,
+    horizontalRadius: CGFloat,
+    verticalRadius: CGFloat,
+    rotation: Double,
+    startAngle: Double,
+    endAngle: Double
+  ) -> Path {
+    var path = Path()
+    let transform = CGAffineTransform(translationX: center.x, y: center.y)
+      .rotated(by: rotation).scaledBy(x: horizontalRadius, y: verticalRadius)
+    path.addArc(
+      center: .zero, radius: 1, startAngle: .radians(startAngle),
+      endAngle: .radians(endAngle), clockwise: false, transform: transform)
+    return path
+  }
+
+  private func orbitPoint(radius: CGFloat, angle: Double) -> CGPoint {
+    let x = cos(angle) * radius
+    let y = sin(angle) * radius * 0.43
+    let tilt = -0.11
+    return CGPoint(
+      x: center.x + x * cos(tilt) - y * sin(tilt),
+      y: center.y + x * sin(tilt) + y * cos(tilt)
+    )
+  }
+
+  private func hash(_ value: Double) -> CGFloat {
+    CGFloat(abs(sin(value * 12.9898) * 43_758.5453).truncatingRemainder(dividingBy: 1))
+  }
+}
+
+enum SolarOrbitDepth: Equatable {
+  case behindSun
+  case inFrontOfSun
+
+  init(angle: Double) {
+    self = sin(angle) > 0 ? .inFrontOfSun : .behindSun
+  }
+}
+
+private struct SolarPlanet {
+  let name: String
+  let orbit: CGFloat
+  let speed: Double
+  let phase: Double
+  let radius: CGFloat
+  let color: Color
+  let highlight: Color
+  let shadow: Color
+  let spinSpeed: Double
+  let atmosphere: Color?
+  let ring: SolarRingStyle?
+
+  var satellites: [SolarSatellite] { Self.moonsByPlanet[name] ?? [] }
+
+  private static let moonsByPlanet = Dictionary(
+    uniqueKeysWithValues: all.map { ($0.name, makeSatellites(for: $0.name)) })
+
+  private static func makeSatellites(for name: String) -> [SolarSatellite] {
+    switch name {
     case "Earth":
       return [
         SolarSatellite(
@@ -1164,66 +819,6 @@ struct SolarOrbitCanvas: View {
     }
   }
 
-  private func ellipseArcPath(
-    center: CGPoint,
-    horizontalRadius: CGFloat,
-    verticalRadius: CGFloat,
-    rotation: Double,
-    startAngle: Double,
-    endAngle: Double
-  ) -> Path {
-    var path = Path()
-    let transform = CGAffineTransform(translationX: center.x, y: center.y)
-      .rotated(by: rotation).scaledBy(x: horizontalRadius, y: verticalRadius)
-    path.addArc(
-      center: .zero, radius: 1, startAngle: .radians(startAngle),
-      endAngle: .radians(endAngle), clockwise: false, transform: transform)
-    return path
-  }
-
-  private func point(in rect: CGRect, x: CGFloat, y: CGFloat, dx: CGFloat = 0) -> CGPoint {
-    CGPoint(x: rect.minX + rect.width * x + dx, y: rect.minY + rect.height * y)
-  }
-
-  private func orbitPoint(radius: CGFloat, angle: Double) -> CGPoint {
-    let x = cos(angle) * radius
-    let y = sin(angle) * radius * 0.43
-    let tilt = -0.11
-    return CGPoint(
-      x: center.x + x * cos(tilt) - y * sin(tilt),
-      y: center.y + x * sin(tilt) + y * cos(tilt)
-    )
-  }
-
-  private func hash(_ value: Double) -> CGFloat {
-    CGFloat(abs(sin(value * 12.9898) * 43_758.5453).truncatingRemainder(dividingBy: 1))
-  }
-}
-
-enum SolarOrbitDepth: Equatable {
-  case behindSun
-  case inFrontOfSun
-
-  init(angle: Double) {
-    self = sin(angle) > 0 ? .inFrontOfSun : .behindSun
-  }
-}
-
-private struct SolarPlanet {
-  let name: String
-  let orbit: CGFloat
-  let speed: Double
-  let phase: Double
-  let radius: CGFloat
-  let color: Color
-  let accent: Color
-  let highlight: Color
-  let shadow: Color
-  let surface: SolarPlanetSurface
-  let spinSpeed: Double
-  let atmosphere: Color?
-  let ring: SolarRingStyle?
-
   func depth(at time: TimeInterval) -> Double {
     sin(time * speed + phase) * orbit
   }
@@ -1242,74 +837,57 @@ private struct SolarPlanet {
     SolarPlanet(
       name: "Mercury", orbit: 0.13, speed: 0.18, phase: 0.2, radius: 0.008,
       color: Color(red: 0.57, green: 0.54, blue: 0.51),
-      accent: Color(red: 0.35, green: 0.32, blue: 0.3),
       highlight: Color(red: 0.77, green: 0.73, blue: 0.69),
       shadow: Color(red: 0.15, green: 0.13, blue: 0.12),
-      surface: .rocky, spinSpeed: 0.24, atmosphere: nil, ring: nil),
+      spinSpeed: 0.24, atmosphere: nil, ring: nil),
     SolarPlanet(
       name: "Venus", orbit: 0.19, speed: 0.13, phase: 1.4, radius: 0.012,
       color: Color(red: 0.84, green: 0.64, blue: 0.36),
-      accent: Color(red: 0.61, green: 0.4, blue: 0.24),
       highlight: Color(red: 0.96, green: 0.84, blue: 0.61),
       shadow: Color(red: 0.29, green: 0.14, blue: 0.06),
-      surface: .cloudy, spinSpeed: -0.12,
+      spinSpeed: -0.12,
       atmosphere: Color(red: 0.93, green: 0.64, blue: 0.31), ring: nil),
     SolarPlanet(
       name: "Earth", orbit: 0.25, speed: 0.1, phase: 2.7, radius: 0.015,
       color: Color(red: 0.08, green: 0.35, blue: 0.67),
-      accent: Color(red: 0.3, green: 0.5, blue: 0.25),
       highlight: Color(red: 0.32, green: 0.67, blue: 0.96),
       shadow: Color(red: 0.018, green: 0.08, blue: 0.22),
-      surface: .earth, spinSpeed: 0.32,
+      spinSpeed: 0.32,
       atmosphere: Color(red: 0.2, green: 0.68, blue: 1), ring: nil),
     SolarPlanet(
       name: "Mars", orbit: 0.31, speed: 0.08, phase: 4.2, radius: 0.011,
       color: Color(red: 0.72, green: 0.29, blue: 0.16),
-      accent: Color(red: 0.39, green: 0.12, blue: 0.08),
       highlight: Color(red: 0.92, green: 0.57, blue: 0.36),
       shadow: Color(red: 0.24, green: 0.045, blue: 0.022),
-      surface: .mars, spinSpeed: 1.28,
+      spinSpeed: 1.28,
       atmosphere: Color(red: 0.81, green: 0.36, blue: 0.2), ring: nil),
     SolarPlanet(
       name: "Jupiter", orbit: 0.38, speed: 0.052, phase: 5.3, radius: 0.025,
       color: Color(red: 0.72, green: 0.55, blue: 0.42),
-      accent: Color(red: 0.46, green: 0.28, blue: 0.22),
       highlight: Color(red: 0.91, green: 0.78, blue: 0.61),
       shadow: Color(red: 0.21, green: 0.09, blue: 0.055),
-      surface: .gas, spinSpeed: 2.1, atmosphere: nil, ring: nil),
+      spinSpeed: 2.1, atmosphere: nil, ring: nil),
     SolarPlanet(
       name: "Saturn", orbit: 0.45, speed: 0.041, phase: 0.9, radius: 0.021,
       color: Color(red: 0.82, green: 0.7, blue: 0.46),
-      accent: Color(red: 0.57, green: 0.45, blue: 0.28),
       highlight: Color(red: 0.95, green: 0.86, blue: 0.67),
       shadow: Color(red: 0.22, green: 0.14, blue: 0.055),
-      surface: .gas, spinSpeed: 1.86, atmosphere: nil, ring: .saturn),
+      spinSpeed: 1.86, atmosphere: nil, ring: .saturn),
     SolarPlanet(
       name: "Uranus", orbit: 0.52, speed: 0.03, phase: 2.1, radius: 0.016,
       color: Color(red: 0.44, green: 0.76, blue: 0.8),
-      accent: Color(red: 0.2, green: 0.49, blue: 0.56),
       highlight: Color(red: 0.73, green: 0.93, blue: 0.94),
       shadow: Color(red: 0.045, green: 0.17, blue: 0.21),
-      surface: .ice, spinSpeed: -0.82,
+      spinSpeed: -0.82,
       atmosphere: Color(red: 0.39, green: 0.84, blue: 0.89), ring: .uranus),
     SolarPlanet(
       name: "Neptune", orbit: 0.59, speed: 0.024, phase: 3.5, radius: 0.016,
       color: Color(red: 0.13, green: 0.33, blue: 0.74),
-      accent: Color(red: 0.08, green: 0.16, blue: 0.45),
       highlight: Color(red: 0.42, green: 0.65, blue: 0.94),
       shadow: Color(red: 0.018, green: 0.045, blue: 0.22),
-      surface: .ice, spinSpeed: 0.72,
+      spinSpeed: 0.72,
       atmosphere: Color(red: 0.18, green: 0.43, blue: 0.88), ring: nil),
   ]
-}
-
-private enum SolarPlanetSurface {
-  case rocky
-  case cloudy
-  case earth
-  case mars
-  case gas
-  case ice
 }
 
 private enum SolarRingStyle {

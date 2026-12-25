@@ -31,18 +31,20 @@ struct LockScreenView: View {
 
     GeometryReader { proxy in
       ZStack {
-        DoorStageView(
-          theme: flow.theme,
-          phase: flow.phase,
-          formationEnergy: flow.formationEnergy,
-          formationTrajectory: flow.formationTrajectory,
-          woodKnockCount: flow.woodKnockCount,
-          onSolarActivate: activateSolarSystem,
-          onLandscapeActivate: activateInkLandscape
-        )
-        .id(coordinator.sessionID)
-        .frame(width: proxy.size.width, height: proxy.size.height)
-        .ignoresSafeArea()
+        if !ritualAnimationsPaused {
+          DoorStageView(
+            theme: flow.theme,
+            phase: flow.phase,
+            formationEnergy: flow.formationEnergy,
+            formationTrajectory: flow.formationTrajectory,
+            woodKnockCount: flow.woodKnockCount,
+            onSolarActivate: activateSolarSystem,
+            onLandscapeActivate: activateInkLandscape
+          )
+          .id(coordinator.sessionID)
+          .frame(width: proxy.size.width, height: proxy.size.height)
+          .ignoresSafeArea()
+        }
 
         LinearGradient(
           stops: [
@@ -56,7 +58,7 @@ struct LockScreenView: View {
         )
         .allowsHitTesting(false)
 
-        if flow.theme == .formation {
+        if !ritualAnimationsPaused, flow.theme == .formation {
           FormationTraceView(
             trajectory: flow.formationTrajectory,
             energy: flow.formationEnergy,
@@ -82,9 +84,11 @@ struct LockScreenView: View {
           case .solar:
             EmptyView()
           case .wood:
-            WoodDoorRingView(knockCount: flow.woodKnockCount, onKnock: knockWoodDoor)
-              .id(coordinator.sessionID)
-              .ignoresSafeArea()
+            if !ritualAnimationsPaused {
+              WoodDoorRingView(knockCount: flow.woodKnockCount, onKnock: knockWoodDoor)
+                .id(coordinator.sessionID)
+                .ignoresSafeArea()
+            }
           case .formation:
             EmptyView()
           case .landscape:

@@ -4,14 +4,18 @@ import ImageIO
 import simd
 
 struct SolarSphereSample {
-  let normal: SIMD3<Double>
+  // Store scalars to avoid SIMD3 padding in the cached projection grid.
+  let x: Double
+  let y: Double
+  let z: Double
+  var normal: SIMD3<Double> { SIMD3(x, y, z) }
   let u: Double
   let v: Double
 
   func illumination(light: SIMD3<Double>) -> Double {
     let diffuse = max(0, simd_dot(normal, light))
     // A small fill keeps the night side readable in the decorative atlas.
-    return (0.28 + 0.72 * sqrt(diffuse)) * (0.78 + normal.z * 0.22)
+    return (0.28 + 0.72 * sqrt(diffuse)) * (0.78 + z * 0.22)
   }
 }
 
@@ -24,7 +28,7 @@ enum SolarSphereProjection {
     let east = x * cos(tilt) + y * sin(tilt)
     let south = y * cos(tilt) - x * sin(tilt)
     return SolarSphereSample(
-      normal: SIMD3(x, y, z),
+      x: x, y: y, z: z,
       u: 0.5 + atan2(east, z) / (2 * .pi),
       v: 0.5 + asin(max(-1, min(1, south))) / .pi
     )
@@ -85,8 +89,12 @@ enum SolarPlanetTextureRenderer {
     let tilt: Double
     let resolution: Int
   }
-  private static var projected: [Projection: [SolarSphereSample?]] = [:]
-  private static func planetSamples(tilt: Double, resolution: Int) -> [SolarSphereSample?] {
+  private struct DiscPixel {
+    let offset: Int
+    let sample: SolarSphereSample
+  }
+  private static var projected: [Projection: [DiscPixel]] = [:]
+  private static func planetSamples(tilt: Double, resolution: Int) -> [DiscPixel] {
     let key = Projection(tilt: tilt, resolution: resolution)
     if let cached = projected[key] { return cached }
     let result = samples(resolution: resolution, tilt: tilt)
@@ -94,18 +102,29 @@ enum SolarPlanetTextureRenderer {
     return result
   }
 
-  private static func samples(resolution: Int, tilt: Double = 0) -> [SolarSphereSample?] {
-    (0..<resolution * resolution).map { index in
-      SolarSphereProjection.sample(
+  private static func samples(resolution: Int, tilt: Double = 0) -> [DiscPixel] {
+    var pixels: [DiscPixel] = []
+    pixels.reserveCapacity(Int(Double.pi * Double(resolution * resolution) / 4) + resolution)
+    for index in 0..<resolution * resolution {
+      if let sample = SolarSphereProjection.sample(
         x: (Double(index % resolution) + 0.5) / Double(resolution) * 2 - 1,
         y: (Double(index / resolution) + 0.5) / Double(resolution) * 2 - 1, tilt: tilt
-      )
+      ) {
+        pixels.append(DiscPixel(offset: index * 4, sample: sample))
+      }
     }
+    return pixels
   }
 
   private static var textures: [String: PlanetTexture] = [:]
   private static var frames:
     [String: (phase: Double, cloudPhase: Double, light: SIMD3<Double>, image: CGImage)] = [:]
+
+  static func releaseCache() {
+    frames.removeAll()
+    projected.removeAll()
+    textures.removeAll()
+  }
 
   static func image(
     name: String, spin: Double, light: SIMD3<Double>, cloudDrift: Double = 0, diameter: CGFloat = 80
@@ -141,14 +160,14 @@ enum SolarPlanetTextureRenderer {
     var pixels = [UInt8](repeating: 0, count: resolution * resolution * 4)
     let halfVector = direction + SIMD3<Double>(0, 0, 1)
     let reflection = simd_length(halfVector) > 0 ? simd_normalize(halfVector) : .zero
-    for (index, sample) in samples.enumerated() {
-      guard let sample else { continue }
+    for pixel in samples {
+      let sample = pixel.sample
       let u = sample.u + phase
       let v = sample.v
       var color = surfaceTexture.color(u: u, v: v)
       var scatter = SIMD3<Double>.zero
       if let style {
-        let rim = 1 - sample.normal.z
+        let rim = 1 - sample.z
         let day = max(0, simd_dot(sample.normal, direction))
         scatter = style.haze * (rim * rim * (0.22 + day))
         switch style {
@@ -181,16 +200,16 @@ enum SolarPlanetTextureRenderer {
         let daylight = max(0, simd_dot(sample.normal, direction))
         let ocean = min(1, max(0, (color.z - color.y) / 50))
         let glint = pow(max(0, simd_dot(sample.normal, reflection)), 78)
-        let limb = pow(1 - sample.normal.z, 2)
+        let limb = pow(1 - sample.z, 2)
         scatter =
           SIMD3(55, 130, 205) * limb * sqrt(daylight)
           + SIMD3(125, 110, 86) * (glint * ocean * daylight * (1 - coverage))
         color = color * (1 - coverage) + SIMD3<Double>(repeating: 248) * coverage
       }
       let brightness =
-        name == "Sun" ? 0.72 + sample.normal.z * 0.28 : sample.illumination(light: direction)
-      let coverage = min(1, sample.normal.z * sample.normal.z * Double(resolution) * 0.5)
-      let offset = index * 4
+        name == "Sun" ? 0.72 + sample.z * 0.28 : sample.illumination(light: direction)
+      let coverage = min(1, sample.z * sample.z * Double(resolution) * 0.5)
+      let offset = pixel.offset
       for channel in 0..<3 {
         let radiance = min(255, max(0, color[channel] * brightness + scatter[channel]))
         pixels[offset + channel] = UInt8(radiance * coverage)

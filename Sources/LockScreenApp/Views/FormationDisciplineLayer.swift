@@ -24,8 +24,7 @@ struct FormationDisciplineLayer: View {
     FivePhaseCycleField(
       diameter: diameter,
       time: time,
-      energy: energy,
-      isActivated: isActivated
+      energy: energy
     )
     .equatable()
   }

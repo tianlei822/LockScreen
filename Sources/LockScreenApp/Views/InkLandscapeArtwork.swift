@@ -2,26 +2,6 @@ import AppKit
 import LockScreenCore
 import SwiftUI
 
-@MainActor
-private enum InkLandscapeAsset {
-  static let boat = RitualArtwork.emptyScroll.image == nil ? nil : RitualArtwork.inkBoat.image
-  static let image: NSImage = {
-    if boat != nil, let scene = RitualArtwork.emptyScroll.image { return scene }
-    if let scroll = RitualArtwork.landscape.image { return scroll }
-    guard
-      let url = Bundle.module.url(forResource: "InkLandscapeFoliage", withExtension: "png"),
-      let image = NSImage(contentsOf: url)
-    else {
-      return NSImage()
-    }
-    return image
-  }()
-}
-
-enum InkLandscapeBoatInteraction {
-  static let normalizedTarget = CGRect(x: 0.64, y: 0.77, width: 0.23, height: 0.167)
-}
-
 /// A full-bleed shan-shui scroll with no formation geometry layered over the painting.
 struct InkLandscapeArtwork: View {
   let isActivated: Bool
@@ -38,43 +18,51 @@ struct InkLandscapeArtwork: View {
 
   func scene(time: Double) -> some View {
     GeometryReader { proxy in
-      let image = InkLandscapeAsset.image
-      let viewport = InkLandscapeViewport(canvasSize: proxy.size, imageSize: image.size)
-      let boat = InkLandscapeAsset.boat
-      let pose = BoatPose(time: time)
-      let boatTarget = viewport.rect(
-        for: boat == nil ? InkLandscapeBoatInteraction.normalizedTarget : pose.target)
+      let image = RitualArtwork.emptyScroll.image
+      let viewport = InkLandscapeViewport(
+        canvasSize: proxy.size, imageSize: image?.size ?? CGSize(width: 1672, height: 941))
+      let boat = RitualArtwork.inkBoat.image
+      let boatTarget = viewport.rect(for: BoatPose(time: time).target)
       let boatHitSize = CGSize(
         width: max(boatTarget.width, 88),
         height: max(boatTarget.height, 64)
       )
 
       ZStack {
-        Image(nsImage: image)
-          .resizable()
-          .interpolation(.high)
-          .scaledToFill()
-          .frame(width: proxy.size.width, height: proxy.size.height)
-          .offset(viewport.imageOffset)
-          .overlay { InkAtmosphere(viewport: viewport, time: time, boat: boat) }
-          .overlay {
-            LinearGradient(
-              colors: [
-                Color.black.opacity(0.22),
-                Color.clear,
-                Color.black.opacity(0.12),
-              ],
-              startPoint: .top,
-              endPoint: .bottom
-            )
+        Group {
+          if let image {
+            Image(nsImage: image)
+              .resizable()
+              .interpolation(.high)
+              .scaledToFill()
+              .frame(width: proxy.size.width, height: proxy.size.height)
+              .offset(viewport.imageOffset)
+          } else {
+            Color.gray
           }
-          .allowsHitTesting(false)
-          .accessibilityHidden(true)
+        }
+        .overlay { InkAtmosphere(viewport: viewport, time: time, boat: boat) }
+        .overlay {
+          LinearGradient(
+            colors: [
+              Color.black.opacity(0.22),
+              Color.clear,
+              Color.black.opacity(0.12),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+          )
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
 
         Button(action: onBoatActivate) {
-          Ellipse()
-            .fill(Color.clear)
-            .contentShape(Ellipse())
+          Color.clear
+            .overlay {
+              if boat == nil {
+                Image(systemName: "sailboat.fill").font(.largeTitle)
+              }
+            }
             .frame(width: boatHitSize.width, height: boatHitSize.height)
             .contentShape(Rectangle())
         }
@@ -102,7 +90,7 @@ struct InkLandscapeViewport {
 
   /// Wide screens would otherwise center-crop the bottom of the scroll and hide the fishing boat.
   var imageOffset: CGSize {
-    let target = InkLandscapeBoatInteraction.normalizedTarget
+    let target = BoatPose.travelBounds
     let overflow = max(0, drawnSize.width - canvasSize.width)
     let shift = target.maxX * drawnSize.width - canvasSize.width - overflow * 0.5
     let verticalShift = target.maxY * drawnSize.height - canvasSize.height - verticalOverflow * 0.5
@@ -144,8 +132,12 @@ struct InkLandscapeViewport {
 /// Hull and interaction share the same motion, including in cropped windows.
 struct BoatPose {
   let time: Double
-  var x: Double { 1259 + sin(time * 0.62) * 35 }
-  var y: Double { 859 + sin(time * 2.4) * 4 }
+  private static let drift = CGSize(width: 35, height: 4)
+  static let travelBounds = BoatPose(time: 0).target.insetBy(
+    dx: -drift.width / 1672, dy: -drift.height / 941)
+
+  var x: Double { 1259 + sin(time * 0.62) * Self.drift.width }
+  var y: Double { 859 + sin(time * 2.4) * Self.drift.height }
   var roll: Double { 0.027 * sin(time * 1.9 + 1) }
   var target: CGRect {
     CGRect(x: (x - 154) / 1672, y: (y - 136) / 941, width: 312.0 / 1672, height: 152.0 / 941)

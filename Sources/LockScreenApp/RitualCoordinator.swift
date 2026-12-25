@@ -59,6 +59,7 @@ final class RitualCoordinator: ObservableObject {
 
   func selectTheme(_ theme: DoorTheme) {
     cancelUnlockSequence()
+    if theme != flow.theme { RitualArtwork.releaseCaches() }
     flow.selectTheme(theme)
     sessionID = UUID()
   }
@@ -85,7 +86,9 @@ final class RitualCoordinator: ObservableObject {
   }
 
   func selectFormationTrajectory(_ trajectory: FormationTrajectory) {
+    let previous = flow.formationTrajectory
     flow.selectFormationTrajectory(trajectory)
+    if previous != flow.formationTrajectory { RitualArtwork.releaseCaches() }
   }
 
   func traceFormation(_ score: Double) {

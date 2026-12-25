@@ -15,14 +15,10 @@ struct FormationEnvironment: View {
         let cycle = FivePhaseCycleState(time: time)
         let mix = cycle.opacity(for: cycle.next)
         ZStack {
-          if cycle.current.setting.image != nil {
-            // Keep the outgoing scene opaque beneath the dissolve.
-            world(cycle.current.setting, size)
-            if mix > 0 {
-              world(cycle.next.setting, size).opacity(mix)
-            }
-          } else {
-            FivePhaseAnimeBackdrop(time: time, energy: energy, isActivated: isActivated)
+          // Keep the outgoing scene opaque beneath the dissolve.
+          world(cycle.current.setting, size)
+          if mix > 0 {
+            world(cycle.next.setting, size).opacity(mix)
           }
         }
       case .infinity:

@@ -1,3 +1,4 @@
+import ImageIO
 import LockScreenCore
 import SwiftUI
 
@@ -27,25 +28,28 @@ enum RitualArtwork: String, CaseIterable {
   case metal = "PhaseMetal"
   case wood = "PhaseWood"
   case water = "PhaseWater"
-  case fire = "PhaseFire"
   case earth = "PhaseEarth"
   case bagua = "BaguaJade"
   case thunder = "ThunderSeal"
   case clouds = "CloudSea"
-  case landscape = "InkScroll"
   case stars = "StarCloud"
   case corona = "SolarCorona"
   case lion = "GuardianBoss"
-  case carving = "PineRelief"
-  case vault = "VaultSteel"
 
   @MainActor private static var cache: [Self: NSImage] = [:]
+
+  @MainActor static func releaseCaches() {
+    cache.removeAll()
+    SolarPlanetTextureRenderer.releaseCache()
+  }
 
   @MainActor var image: NSImage? {
     if let image = Self.cache[self] { return image }
     guard let url = Bundle.module.url(forResource: rawValue, withExtension: "png"),
-      let image = NSImage(contentsOf: url)
+      let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+      let pixels = CGImageSourceCreateImageAtIndex(source, 0, nil)
     else { return nil }
+    let image = NSImage(cgImage: pixels, size: .zero)
     Self.cache[self] = image
     return image
   }
@@ -91,7 +95,7 @@ extension FivePhaseElement {
     case .metal: .metal
     case .wood: .wood
     case .water: .water
-    case .fire: .fire
+    case .fire: .dragonHead
     case .earth: .earth
     }
   }

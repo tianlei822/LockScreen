@@ -35,6 +35,7 @@ private struct WindowedRitualView: View {
     LockScreenView(coordinator: coordinator)
       .onDisappear {
         coordinator.cancel()
+        RitualArtwork.releaseCaches()
       }
   }
 }
@@ -57,6 +58,7 @@ final class RitualRenderActivity: ObservableObject {
   func retreat() {
     guard state.isPresented else { return }
     state.retreat()
+    RitualArtwork.releaseCaches()
   }
 }
 

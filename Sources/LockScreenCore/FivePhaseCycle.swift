@@ -32,13 +32,6 @@ public struct FivePhaseCycleState: Equatable, Sendable {
     return 0
   }
 
-  public var stageOpacity: Double {
-    let edge = 0.12
-    if progress < edge { return smoothstep(progress / edge) }
-    if progress > 1 - edge { return smoothstep((1 - progress) / edge) }
-    return 1
-  }
-
   private func smoothstep(_ value: Double) -> Double {
     let clamped = max(0, min(1, value))
     return clamped * clamped * (3 - 2 * clamped)

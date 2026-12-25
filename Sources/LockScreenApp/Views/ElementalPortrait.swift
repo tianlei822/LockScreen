@@ -9,8 +9,8 @@ struct ElementalPortrait: View {
 
   var body: some View {
     ZStack {
-      if element == .fire, let head = RitualArtwork.dragonHead.image {
-        FireDragon(time: time, head: head)
+      if element == .fire {
+        FireDragon(time: time, head: image)
       } else {
         Image(nsImage: image)
           .resizable()

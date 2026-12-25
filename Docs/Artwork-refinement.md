@@ -1,5 +1,9 @@
 # Artwork refinement — 2026-09-11
 
+> 以下是 2026 年 9 月的历史记录。旧水墨图、木纹贴图和行星备用绘制已移除。当前素材与复测方式见[主题美术更新](Ritual-artwork.md)。
+>
+> This historical note describes the September build. See [current artwork](Ritual-artwork.md) for shipping assets and verification.
+
 The wood panels now have opaque recessed surfaces, natural wood microtexture, fine grain and brass patina. Lightning retains seeded geometry during each flash, with smaller leader segments and secondary forks. Rain has depth-dependent width/speed and ripples tied to each drop's landing position. The fire dragon has a tapered silhouette and three staggered rows of curved scales.
 
 木门使用独立凹入嵌板、自然木材微纹理、细木纹与黄铜氧化细节。雷电保留单次闪电内稳定的随机几何，增加细小先导和二级分叉。细雨按远近改变粗细与速度，涟漪与落水位置关联。火龙改为渐细轮廓及三排交错弧形鳞片。
